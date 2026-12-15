@@ -31,15 +31,17 @@ jobs:
 
       - name: Generate gitignored API-key stub
         shell: pwsh
+        env:
+          CPFEEDBACK_TOKEN: ${{ secrets.CPFEEDBACK_KEY }}
         run: |
-          # The upstream repo gitignores lib/page/settings_page/cpfeedback_key.dart.
-          # It only defines a token used by the in-app "create issue" feature.
-          # Recreate a stub in CI so the project compiles from a clean clone.
+          # Upstream gitignores lib/page/settings_page/cpfeedback_key.dart.
+          # It only defines a token for the in-app "create issue" feature.
           $dir = "lib\page\settings_page"
           New-Item -ItemType Directory -Force -Path $dir | Out-Null
-          $key = '${env:CPFEEDBACK_KEY}'
+          $key = $env:CPFEEDBACK_TOKEN
           if ([string]::IsNullOrEmpty($key)) { $key = 'PLACEHOLDER_TOKEN_NOT_CONFIGURED' }
-          "const String CPFEEDBACK_KEY = '$key';" | Set-Content -Path "$dir\cpfeedback_key.dart" -Encoding utf8
+          $line = "const String CPFEEDBACK_KEY = '" + $key + "';"
+          Set-Content -Path "$dir\cpfeedback_key.dart" -Value $line -Encoding utf8
           Get-Content "$dir\cpfeedback_key.dart"
 
       - name: Get dependencies
@@ -119,6 +121,6 @@ jobs:
           body: |
             Automatically built by GitHub Actions from the latest source.
             Windows x64 installer (.exe), includes all 8 BASS DLLs and desktop_lyric.
-            Note: the in-app "create issue" feature uses a placeholder token; set CPFEEDBACK_KEY repo secret to enable it.
+            Note: in-app "create issue" uses a placeholder token; set CPFEEDBACK_KEY repo secret to enable it.
           files: packaging\output\*.exe
           fail_on_unmatched_files: true
