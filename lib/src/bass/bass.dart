@@ -60,6 +60,8 @@ const int BASS_ACTIVE_PAUSED_DEVICE = 4;
 
 const int BASS_ACTIVE_STALLED = 2;
 
+const int BASS_ATTRIB_VOL = 2;
+
 const int BASS_ATTRIB_VOLDSP = 19;
 
 const int BASS_DEVICE_REINIT = 128;
