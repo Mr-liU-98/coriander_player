@@ -58,14 +58,14 @@ class BassPlayer {
   /// 用户设定的目标音量（音量滑块读取/持久化用），不受淡入淡出中间值影响
   double _targetVolume = 1.0;
 
-  /// 音量淡入淡出定时器
-  Timer? _fadeTimer;
+  /// 暂停淡出结束后用于真正暂停通道的定时器
+  Timer? _pauseTimer;
 
   /// 暂停淡出进行中。此期间对外仍报告 paused，保证 UI/热键/SMTC 状态一致
   bool _pausePending = false;
 
-  static const Duration fadeDuration = Duration(milliseconds: 400);
-  static const Duration _fadeTick = Duration(milliseconds: 20);
+  /// 淡入淡出时长。使用 BASS 原生 slide，按采样精度平滑过渡。
+  static const Duration fadeDuration = Duration(milliseconds: 350);
 
   Timer? _positionUpdater;
   final _positionStreamController = StreamController<double>.broadcast();
@@ -123,19 +123,17 @@ class BassPlayer {
   /// 对外（UI 滑块）暴露稳定的目标音量，淡入淡出过程中不随之跳动
   double get volumeDsp => _targetVolume;
 
-  /// 读取当前通道的实时音量（淡入淡出用）
-  double get _currentVolumeDsp {
-    if (_fstream == null) return 0;
-
-    final volDsp = ffi.malloc.allocate<ffi.Float>(ffi.sizeOf<ffi.Float>());
-    _bass.BASS_ChannelGetAttribute(_fstream!, BASS.BASS_ATTRIB_VOLDSP, volDsp);
-    return volDsp.value;
-  }
-
   /// 立即把音量写到通道（不做渐变）
   void _applyVolume(double volume) {
     if (_fstream == null) return;
 
+    // 先取消任何进行中的原生 slide，否则 slide 会覆盖随后的立即写入
+    _bass.BASS_ChannelSlideAttribute(
+      _fstream!,
+      BASS.BASS_ATTRIB_VOLDSP,
+      volume,
+      0,
+    );
     if (_bass.BASS_ChannelSetAttribute(
           _fstream!,
           BASS.BASS_ATTRIB_VOLDSP,
@@ -153,37 +151,22 @@ class BassPlayer {
     }
   }
 
-  void _cancelFade() {
-    _fadeTimer?.cancel();
-    _fadeTimer = null;
+  /// 用 BASS 原生 slide 在 [duration] 内把音量平滑过渡到 [target]。
+  /// 平滑由 BASS 按采样精度完成，不会有 Dart 定时器逐帧写入的抖动。
+  void _slideVolume(double target, {Duration duration = fadeDuration}) {
+    if (_fstream == null) return;
+    final clamped = target.clamp(0.0, 1.0).toDouble();
+    _bass.BASS_ChannelSlideAttribute(
+      _fstream!,
+      BASS.BASS_ATTRIB_VOLDSP,
+      clamped,
+      duration.inMilliseconds,
+    );
   }
 
-  /// 在 [duration] 内把实时音量从当前值平滑过渡到 [target]。
-  /// [onComplete] 在渐变结束后（或无需渐变时）同步回调一次。
-  void _fadeTo(double target,
-      {Duration duration = fadeDuration, void Function()? onComplete}) {
-    _cancelFade();
-    final from = _currentVolumeDsp;
-    if ((from - target).abs() < 0.001) {
-      onComplete?.call();
-      return;
-    }
-
-    final steps = (duration.inMilliseconds / _fadeTick.inMilliseconds)
-        .round()
-        .clamp(1, 1000);
-    var step = 0;
-    _fadeTimer = Timer.periodic(_fadeTick, (timer) {
-      step++;
-      final t = (step / steps).clamp(0.0, 1.0).toDouble();
-      _applyVolume(from + (target - from) * t);
-      if (step >= steps) {
-        timer.cancel();
-        _fadeTimer = null;
-        _applyVolume(target);
-        onComplete?.call();
-      }
-    });
+  void _cancelPauseTimer() {
+    _pauseTimer?.cancel();
+    _pauseTimer = null;
   }
 
   /// update every 33ms
@@ -333,7 +316,7 @@ class BassPlayer {
   /// if setSource has been called once,
   /// it will pause current channel and free current stream.
   void setSource(String path) {
-    _cancelFade();
+    _cancelPauseTimer();
     _pausePending = false;
     if (_fstream != null) {
       _positionUpdater?.cancel();
@@ -402,14 +385,18 @@ class BassPlayer {
   void setVolumeDsp(double volume) {
     _targetVolume = volume;
     final wasPausing = _pausePending;
-    _cancelFade();
-    _applyVolume(volume);
+    _cancelPauseTimer();
 
-    /// 若发生在暂停淡出过程中：淡出定时器已被取消，
+    /// 若发生在暂停淡出过程中：淡出已被打断，
     /// 需立即补上真正的暂停，避免“显示已暂停但仍在播放”。
     if (wasPausing) {
+      _applyVolume(0);
       _pauseNow();
+      return;
     }
+
+    /// 用户手动调整音量时立即生效（打断进行中的淡入），不引入延迟。
+    _applyVolume(volume);
   }
 
   void _bassWasapiInit() {
@@ -490,7 +477,12 @@ class BassPlayer {
     if (_fstream == null) return;
 
     _pausePending = false;
-    _cancelFade();
+    _cancelPauseTimer();
+
+    /// 关键：必须在启动通道之前把音量压到 0。
+    /// 若先启动再设 0，通道会先以原音量出声（"突然变大"），
+    /// 再被压到 0 后淡入（"变小最后恢复"），造成音量冲高抖动。
+    _applyVolume(0);
 
     if (wasapiExclusive) {
       _start_wasapiExclusive();
@@ -513,9 +505,8 @@ class BassPlayer {
       _positionUpdater = _getPositionUpdater();
     }
 
-    /// 播放/恢复时音量从 0 平滑淡入到目标音量
-    _applyVolume(0);
-    _fadeTo(_targetVolume);
+    /// 通道已在静音状态下启动，再由 BASS 原生从 0 平滑淡入到目标音量
+    _slideVolume(_targetVolume);
   }
 
   void _pause_wasapiExclusive() {
@@ -554,7 +545,8 @@ class BassPlayer {
 
   /// pause channel, call [start] to resume channel
   ///
-  /// 先把音量平滑降到 0，再真正暂停，实现“暂停时声音缓慢变小”。
+  /// 用 BASS 原生 slide 把音量平滑降到 0，duration 后再真正暂停，
+  /// 实现“暂停时声音缓慢变小”而非突然停止。
   /// do nothing if [setSource] hasn't been called
   void pause() {
     if (_fstream == null) return;
@@ -563,7 +555,13 @@ class BassPlayer {
     _pausePending = true;
     /// 立即通知 UI 为暂停状态，不必等淡出结束
     _playerStateStreamController.add(PlayerState.paused);
-    _fadeTo(0, onComplete: _pauseNow);
+
+    /// 先让 BASS 按采样精度淡出到 0，随后再真正暂停通道
+    _slideVolume(0);
+    _pauseTimer = Timer(fadeDuration, () {
+      _pauseTimer = null;
+      if (_pausePending) _pauseNow();
+    });
   }
 
   /// set channel's position to given [position]
@@ -620,7 +618,7 @@ class BassPlayer {
   ///
   /// Also free the bass.dll.
   void free() {
-    _cancelFade();
+    _cancelPauseTimer();
     if (wasapiExclusive) {
       _bassWasapi.BASS_WASAPI_Free();
     }

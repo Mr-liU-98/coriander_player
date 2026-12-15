@@ -243,6 +243,23 @@ class Bass {
   late final _BASS_ChannelSetAttribute =
       _BASS_ChannelSetAttributePtr.asFunction<int Function(int, int, double)>();
 
+  /// BASS 原生音量渐变：由 BASS 内部按采样精度平滑过渡，避免逐帧写入的抖动。
+  int BASS_ChannelSlideAttribute(
+    int handle,
+    int attrib,
+    double value,
+    int time,
+  ) {
+    return _BASS_ChannelSlideAttribute(handle, attrib, value, time);
+  }
+
+  late final _BASS_ChannelSlideAttributePtr =
+      _lookup<ffi.NativeFunction<BOOL Function(DWORD, DWORD, ffi.Float, DWORD)>>(
+          'BASS_ChannelSlideAttribute');
+  late final _BASS_ChannelSlideAttribute =
+      _BASS_ChannelSlideAttributePtr
+          .asFunction<int Function(int, int, double, int)>();
+
   int BASS_StreamCreateFile(
     int mem,
     ffi.Pointer<ffi.Void> file,

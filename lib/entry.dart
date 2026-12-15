@@ -91,29 +91,50 @@ class Entry extends StatelessWidget {
       dialogTheme: DialogThemeData(backgroundColor: colorScheme.surface),
     );
 
-    /// 统一把字体粗细应用到正文与标题的 textTheme。
-    /// TextTheme.apply 不支持 fontWeight，因此用 copyWith 逐项覆盖字重，
-    /// 保留各文本样式原有的字号与颜色。
+    /// 把用户选择的字体粗细应用到 textTheme，同时保留原主题的字重层级：
+    /// 正文/标签类直接采用用户字重；标题/display 类在其基础上保持更粗一档，
+    /// 避免把所有文字一刀切成同一粗细、破坏 Material 3 原有的层次关系。
     FontWeight? weight = fontWeight;
-    TextTheme applyWeight(TextTheme base) => weight == null
-        ? base
-        : base.copyWith(
-            displayLarge: base.displayLarge?.copyWith(fontWeight: weight),
-            displayMedium: base.displayMedium?.copyWith(fontWeight: weight),
-            displaySmall: base.displaySmall?.copyWith(fontWeight: weight),
-            headlineLarge: base.headlineLarge?.copyWith(fontWeight: weight),
-            headlineMedium: base.headlineMedium?.copyWith(fontWeight: weight),
-            headlineSmall: base.headlineSmall?.copyWith(fontWeight: weight),
-            titleLarge: base.titleLarge?.copyWith(fontWeight: weight),
-            titleMedium: base.titleMedium?.copyWith(fontWeight: weight),
-            titleSmall: base.titleSmall?.copyWith(fontWeight: weight),
-            bodyLarge: base.bodyLarge?.copyWith(fontWeight: weight),
-            bodyMedium: base.bodyMedium?.copyWith(fontWeight: weight),
-            bodySmall: base.bodySmall?.copyWith(fontWeight: weight),
-            labelLarge: base.labelLarge?.copyWith(fontWeight: weight),
-            labelMedium: base.labelMedium?.copyWith(fontWeight: weight),
-            labelSmall: base.labelSmall?.copyWith(fontWeight: weight),
-          );
+
+    /// 返回比 [base] 粗一档的字重（封顶 w900）
+    FontWeight heavier(FontWeight base) {
+      const order = [
+        FontWeight.w100,
+        FontWeight.w200,
+        FontWeight.w300,
+        FontWeight.w400,
+        FontWeight.w500,
+        FontWeight.w600,
+        FontWeight.w700,
+        FontWeight.w800,
+        FontWeight.w900,
+      ];
+      final idx = order.indexWhere((w) => w.value == base.value);
+      return order[(idx < 0 ? 3 : idx + 1).clamp(0, order.length - 1)];
+    }
+
+    TextTheme applyWeight(TextTheme base) {
+      if (weight == null) return base;
+      final bodyWeight = weight!;
+      final titleWeight = heavier(bodyWeight);
+      return base.copyWith(
+        displayLarge: base.displayLarge?.copyWith(fontWeight: titleWeight),
+        displayMedium: base.displayMedium?.copyWith(fontWeight: titleWeight),
+        displaySmall: base.displaySmall?.copyWith(fontWeight: titleWeight),
+        headlineLarge: base.headlineLarge?.copyWith(fontWeight: titleWeight),
+        headlineMedium: base.headlineMedium?.copyWith(fontWeight: titleWeight),
+        headlineSmall: base.headlineSmall?.copyWith(fontWeight: titleWeight),
+        titleLarge: base.titleLarge?.copyWith(fontWeight: titleWeight),
+        titleMedium: base.titleMedium?.copyWith(fontWeight: titleWeight),
+        titleSmall: base.titleSmall?.copyWith(fontWeight: bodyWeight),
+        bodyLarge: base.bodyLarge?.copyWith(fontWeight: bodyWeight),
+        bodyMedium: base.bodyMedium?.copyWith(fontWeight: bodyWeight),
+        bodySmall: base.bodySmall?.copyWith(fontWeight: bodyWeight),
+        labelLarge: base.labelLarge?.copyWith(fontWeight: weight),
+        labelMedium: base.labelMedium?.copyWith(fontWeight: weight),
+        labelSmall: base.labelSmall?.copyWith(fontWeight: weight),
+      );
+    }
 
     return theme.copyWith(
       textTheme: applyWeight(theme.textTheme),

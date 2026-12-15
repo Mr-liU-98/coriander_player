@@ -239,24 +239,28 @@ class FontWeightControl extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Provider.of<ThemeProvider>(context);
+    final selected = _weights.contains(theme.fontWeight)
+        ? theme.fontWeight
+        : FontWeight.w400;
     return SettingsTile(
       description: "字体粗细",
-      action: DropdownButton<FontWeight>(
-        value: _weights.contains(theme.fontWeight)
-            ? theme.fontWeight
-            : FontWeight.w400,
-        onChanged: (value) async {
-          if (value == null) return;
-          theme.changeFontWeight(value);
-          await AppSettings.instance.saveSettings();
-        },
-        items: [
-          for (final w in _weights)
-            DropdownMenuItem<FontWeight>(
-              value: w,
-              child: Text(_label(w)),
-            ),
-        ],
+      /// 用 Material 3 的 DropdownMenu，配色/形状自动跟随当前主题，
+      /// 与设置页其他 FilledButton / SegmentedButton / Switch 保持一致。
+      action: SizedBox(
+        width: 112.0,
+        child: DropdownMenu<FontWeight>(
+          key: ValueKey(selected),
+          initialSelection: selected,
+          onSelected: (value) async {
+            if (value == null) return;
+            theme.changeFontWeight(value);
+            await AppSettings.instance.saveSettings();
+          },
+          dropdownMenuEntries: [
+            for (final w in _weights)
+              DropdownMenuEntry<FontWeight>(value: w, label: _label(w)),
+          ],
+        ),
       ),
     );
   }
