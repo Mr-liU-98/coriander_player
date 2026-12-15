@@ -1,5 +1,6 @@
 // ignore_for_file: camel_case_types
 
+import 'dart:async';
 import 'dart:ui';
 
 import 'package:coriander_player/app_preference.dart';
@@ -600,12 +601,15 @@ class __NowPlayingInfoState extends State<_NowPlayingInfo>
   final playbackService = PlayService.instance.playbackService;
   Future<ImageProvider<Object>?>? nowPlayingCover;
 
-  /// 圆形封面旋转动画控制器，方形封面时不显示但保持匀速旋转。
+  /// 圆形封面旋转动画控制器，方形封面时不显示但仍随播放状态转动。
   late final AnimationController _coverRotationController =
       AnimationController(
     vsync: this,
     duration: const Duration(seconds: 16),
-  )..repeat();
+  );
+
+  /// 播放状态订阅：播放时匀速旋转，暂停/停止时停在原角度。
+  StreamSubscription<PlayerState>? _playerStateSub;
 
   void updateCover() {
     setState(() {
@@ -613,11 +617,24 @@ class __NowPlayingInfoState extends State<_NowPlayingInfo>
     });
   }
 
+  /// 根据播放状态控制旋转：仅 playing 时转动，其它状态保持当前角度。
+  void syncCoverRotation(PlayerState state) {
+    if (state == PlayerState.playing) {
+      if (!_coverRotationController.isAnimating) {
+        _coverRotationController.repeat();
+      }
+    } else if (_coverRotationController.isAnimating) {
+      _coverRotationController.stop();
+    }
+  }
+
   @override
   void initState() {
     super.initState();
     playbackService.addListener(updateCover);
     nowPlayingCover = playbackService.nowPlaying?.largeCover;
+    syncCoverRotation(playbackService.playerState);
+    _playerStateSub = playbackService.playerStateStream.listen(syncCoverRotation);
   }
 
   static const loadingWidget = Center(
@@ -836,6 +853,7 @@ class __NowPlayingInfoState extends State<_NowPlayingInfo>
   @override
   void dispose() {
     playbackService.removeListener(updateCover);
+    _playerStateSub?.cancel();
     _coverRotationController.dispose();
     super.dispose();
   }
