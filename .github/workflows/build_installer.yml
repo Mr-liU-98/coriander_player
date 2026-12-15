@@ -27,6 +27,8 @@ jobs:
 
       - name: Setup MSVC (VS 2022 dev env)
         uses: ilammy/msvc-dev-cmd@v1
+        with:
+          vsversion: "2022"
 
       - name: Install Inno Setup 6
         shell: pwsh
@@ -38,7 +40,7 @@ jobs:
       - name: Build Windows app (release)
         shell: pwsh
         run: |
-          flutter build windows --release --cmake-generator="Visual Studio 17 2022" 2>&1 | Tee-Object -FilePath flutter_build.log
+          flutter build windows --release 2>&1 | Tee-Object -FilePath flutter_build.log
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Publish log on failure
@@ -71,7 +73,7 @@ jobs:
           cd desktop_lyric_src
           git checkout 536be8df55c80a7fdf7cc20f603d3fc76a732821
           flutter pub get
-          flutter build windows --release --cmake-generator="Visual Studio 17 2022"
+          flutter build windows --release
           cd ..
           $dst = "build\windows\x64\runner\Release\desktop_lyric"
           New-Item -ItemType Directory -Force -Path $dst | Out-Null
