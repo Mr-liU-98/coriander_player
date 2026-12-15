@@ -26,11 +26,24 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   project.set_dart_entrypoint_arguments(std::move(command_line_arguments));
 
   FlutterWindow window(project);
-  Win32Window::Point origin(10, 10);
-  Win32Window::Size size(1280, 720);
+  // 创建窗口时就放到主屏工作区中央，避免先在左上角闪一下再被 Dart 层 center()
+  // 移回中间。取主屏可用工作区（排除任务栏），窗口先以默认尺寸算出居中坐标，
+  // Dart 层随后会应用用户保存的真实尺寸并再次居中。
+  const int initialWidth = 1280;
+  const int initialHeight = 720;
+  RECT workArea{};
+  ::SystemParametersInfo(SPI_GETWORKAREA, 0, &workArea, 0);
+  const int workWidth = workArea.right - workArea.left;
+  const int workHeight = workArea.bottom - workArea.top;
+  const int originX = workArea.left + (workWidth > initialWidth ? (workWidth - initialWidth) / 2 : 0);
+  const int originY = workArea.top + (workHeight > initialHeight ? (workHeight - initialHeight) / 2 : 0);
+  Win32Window::Point origin(originX, originY);
+  Win32Window::Size size(initialWidth, initialHeight);
   if (!window.Create(L"Myself Player", origin, size)) {
     return EXIT_FAILURE;
   }
+  // 首帧渲染完成前先不显示窗口，彻底消除启动瞬间的闪烁。
+  ::ShowWindow(window.GetHandle(), SW_HIDE);
   window.SetQuitOnClose(true);
 
   ::MSG msg;
