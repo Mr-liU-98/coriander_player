@@ -646,11 +646,15 @@ class __NowPlayingInfoState extends State<_NowPlayingInfo>
     if (nowPlayingCover == null) return placeholder;
 
     Widget vinylRecord(ImageProvider<Object> provider) {
+      /// 黑胶唱片尺寸，中心封面占唱片直径的 80%。
+      const double recordSize = 400.0;
+      const double coverRatio = 0.8;
+      final double coverSize = recordSize * coverRatio;
       return RotationTransition(
         turns: _coverRotationController,
         child: Container(
-          width: 400.0,
-          height: 400.0,
+          width: recordSize,
+          height: recordSize,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
             color: const Color(0xFF0B0B0D),
@@ -665,8 +669,13 @@ class __NowPlayingInfoState extends State<_NowPlayingInfo>
           child: Stack(
             alignment: Alignment.center,
             children: [
-              /// 黑胶外圈的纹路
-              for (final inset in const [10.0, 26.0, 44.0, 62.0, 80.0])
+              /// 黑胶外圈的纹路（只画在封面外的可见环带上）
+              for (final inset in [
+                (recordSize - coverSize) / 10,
+                (recordSize - coverSize) / 5,
+                (recordSize - coverSize) * 3 / 10,
+                (recordSize - coverSize) * 2 / 5,
+              ])
                 Positioned.fill(
                   child: Padding(
                     padding: EdgeInsets.all(inset),
@@ -700,12 +709,12 @@ class __NowPlayingInfoState extends State<_NowPlayingInfo>
                 ),
               ),
 
-              /// 圆心是歌曲封面
+              /// 圆心是歌曲封面（占唱片直径 80%）
               ClipOval(
                 child: SizedBox(
-                  width: 176.0,
-                  height: 176.0,
-                  child: imageFor(provider, size: 176.0),
+                  width: coverSize,
+                  height: coverSize,
+                  child: imageFor(provider, size: coverSize),
                 ),
               ),
 
