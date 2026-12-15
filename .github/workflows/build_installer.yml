@@ -1,0 +1,106 @@
+name: Build Coriander Player Installer
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+    paths:
+      - '.github/workflows/build_installer.yml'
+      - 'packaging/**'
+      - 'lib/**'
+      - 'rust/**'
+      - 'windows/**'
+      - 'pubspec.yaml'
+      - 'pubspec.lock'
+
+permissions:
+  contents: write
+
+jobs:
+  build-installer:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter 3.22.0
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.22.0"
+          channel: stable
+          cache: true
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install Inno Setup 6
+        shell: pwsh
+        run: choco install innosetup -y --no-progress
+
+      - name: Get dependencies
+        run: flutter pub get
+
+      - name: Build Windows app (release)
+        run: flutter build windows --release
+
+      - name: Download BASS x64 DLLs (all 8)
+        shell: pwsh
+        run: |
+          $rel = "build\windows\x64\runner\Release"
+          $bass = Join-Path $rel "BASS"
+          New-Item -ItemType Directory -Force -Path $bass | Out-Null
+          $pkgs = @("bass24","basswasapi24","bassape24","bassdsd24","bassflac24","bassmidi24","bassopus24","basswv24")
+          foreach ($p in $pkgs) {
+            Invoke-WebRequest "https://www.un4seen.com/files/$p.zip" -OutFile "$p.zip"
+            Expand-Archive "$p.zip" "$p" -Force
+            Copy-Item (Join-Path $p "x64\*.dll") $bass -Force
+          }
+          Get-ChildItem $bass | Select-Object Name, Length
+
+      - name: Build desktop_lyric companion
+        shell: pwsh
+        run: |
+          git clone https://github.com/Ferry-200/desktop_lyric.git desktop_lyric_src
+          cd desktop_lyric_src
+          git checkout 536be8df55c80a7fdf7cc20f603d3fc76a732821
+          flutter pub get
+          flutter build windows --release
+          cd ..
+          $dst = "build\windows\x64\runner\Release\desktop_lyric"
+          New-Item -ItemType Directory -Force -Path $dst | Out-Null
+          Copy-Item "desktop_lyric_src\build\windows\x64\runner\Release\*" $dst -Recurse -Force
+
+      - name: Stage payload
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path "packaging\staging\app" | Out-Null
+          Copy-Item "build\windows\x64\runner\Release\*" "packaging\staging\app" -Recurse -Force
+          Copy-Item "LICENSE" "packaging\staging\LICENSE.txt" -Force
+          Copy-Item "app_icon.ico" "packaging\staging\app_icon.ico" -Force
+
+      - name: Compile installer
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { $iscc = "${env:ProgramFiles}\Inno Setup 6\ISCC.exe" }
+          & $iscc "${{ github.workspace }}\packaging\CorianderPlayer.iss"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Get-ChildItem "packaging\output\*.exe" | Select-Object Name, Length
+
+      - name: Upload installer artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: CorianderPlayer-Setup
+          path: packaging\output\*.exe
+          if-no-files-found: error
+
+      - name: Publish installer to Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: installer-latest
+          name: Coriander Player Installer (auto build)
+          body: |
+            Automatically built by GitHub Actions from the latest source.
+            Windows x64 installer (.exe), includes all 8 BASS DLLs and desktop_lyric.
+          files: packaging\output\*.exe
+          fail_on_unmatched_files: true
