@@ -35,7 +35,6 @@ CloseApplicationsFilter={#MyAppExeName},desktop_lyric.exe
 RestartApplications=no
 
 [Languages]
-Name: "chinesesimplified"; MessagesFile: "compiler:Languages\ChineseSimplified.isl"
 Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Tasks]
