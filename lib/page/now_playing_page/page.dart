@@ -597,18 +597,29 @@ class _NowPlayingInfo extends StatefulWidget {
 }
 
 class __NowPlayingInfoState extends State<_NowPlayingInfo>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   final playbackService = PlayService.instance.playbackService;
   Future<ImageProvider<Object>?>? nowPlayingCover;
 
-  /// 圆形封面旋转动画控制器，方形封面时不显示但仍随播放状态转动。
+  /// 圆形封面旋转控制器：持续 repeat，通过 timeScale 控制转速。
   late final AnimationController _coverRotationController =
       AnimationController(
     vsync: this,
     duration: const Duration(seconds: 16),
+  )..repeat();
+
+  /// 转速缓冲控制器：0→1 平滑加速、1→0 平滑减速，避免骤转骤停。
+  late final AnimationController _speedController = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1200),
+  );
+  late final Animation<double> _speedAnimation = CurvedAnimation(
+    parent: _speedController,
+    curve: Curves.easeInOutCubic,
+    reverseCurve: Curves.easeInOutCubic,
   );
 
-  /// 播放状态订阅：播放时匀速旋转，暂停/停止时停在原角度。
+  /// 播放状态订阅。
   StreamSubscription<PlayerState>? _playerStateSub;
 
   void updateCover() {
@@ -617,14 +628,12 @@ class __NowPlayingInfoState extends State<_NowPlayingInfo>
     });
   }
 
-  /// 根据播放状态控制旋转：仅 playing 时转动，其它状态保持当前角度。
+  /// 根据播放状态平滑改变转速：播放渐渐转起来，暂停渐渐停下。
   void syncCoverRotation(PlayerState state) {
     if (state == PlayerState.playing) {
-      if (!_coverRotationController.isAnimating) {
-        _coverRotationController.repeat();
-      }
-    } else if (_coverRotationController.isAnimating) {
-      _coverRotationController.stop();
+      _speedController.forward();
+    } else {
+      _speedController.reverse();
     }
   }
 
@@ -633,7 +642,14 @@ class __NowPlayingInfoState extends State<_NowPlayingInfo>
     super.initState();
     playbackService.addListener(updateCover);
     nowPlayingCover = playbackService.nowPlaying?.largeCover;
-    syncCoverRotation(playbackService.playerState);
+    /// 转速跟随缓冲动画：0 静止，1 正常旋转。
+    _speedController.addListener(() {
+      _coverRotationController.timeScale = _speedAnimation.value;
+    });
+    /// 按当前状态直接设初始转速，不播放开场加速动画。
+    final playing = playbackService.playerState == PlayerState.playing;
+    _speedController.value = playing ? 1.0 : 0.0;
+    _coverRotationController.timeScale = playing ? 1.0 : 0.0;
     _playerStateSub = playbackService.playerStateStream.listen(syncCoverRotation);
   }
 
@@ -854,6 +870,7 @@ class __NowPlayingInfoState extends State<_NowPlayingInfo>
   void dispose() {
     playbackService.removeListener(updateCover);
     _playerStateSub?.cancel();
+    _speedController.dispose();
     _coverRotationController.dispose();
     super.dispose();
   }
