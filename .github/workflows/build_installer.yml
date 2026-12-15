@@ -33,9 +33,23 @@ jobs:
         run: flutter pub get
 
       - name: Build Windows app (release)
-        run: flutter build windows --release
+        shell: pwsh
+        run: |
+          flutter build windows --release 2>&1 | Tee-Object -FilePath flutter_build.log
+          if ($LASTEXITCODE -ne 0) { "FAILED" | Out-File -FilePath build_failed.flag; exit $LASTEXITCODE }
+
+      - name: Publish build log to Release (diagnostics)
+        if: always()
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-log-latest
+          name: Build log (latest diagnostics)
+          body_path: flutter_build.log
+          files: flutter_build.log
+          fail_on_unmatched_files: false
 
       - name: Download BASS x64 DLLs (all 8)
+        if: success()
         shell: pwsh
         run: |
           $rel = "build\windows\x64\runner\Release"
@@ -50,6 +64,7 @@ jobs:
           Get-ChildItem $bass | Select-Object Name, Length
 
       - name: Build desktop_lyric companion
+        if: success()
         shell: pwsh
         run: |
           git clone https://github.com/Ferry-200/desktop_lyric.git desktop_lyric_src
@@ -63,6 +78,7 @@ jobs:
           Copy-Item "desktop_lyric_src\build\windows\x64\runner\Release\*" $dst -Recurse -Force
 
       - name: Stage payload
+        if: success()
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path "packaging\staging\app" | Out-Null
@@ -71,6 +87,7 @@ jobs:
           Copy-Item "app_icon.ico" "packaging\staging\app_icon.ico" -Force
 
       - name: Compile installer
+        if: success()
         shell: pwsh
         run: |
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
@@ -80,6 +97,7 @@ jobs:
           Get-ChildItem "packaging\output\*.exe" | Select-Object Name, Length
 
       - name: Upload installer artifact
+        if: success()
         uses: actions/upload-artifact@v4
         with:
           name: CorianderPlayer-Setup
@@ -87,6 +105,7 @@ jobs:
           if-no-files-found: error
 
       - name: Publish installer to Releases
+        if: success()
         uses: softprops/action-gh-release@v2
         with:
           tag_name: installer-latest
