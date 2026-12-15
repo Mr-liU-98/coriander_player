@@ -16,6 +16,9 @@ class ThemeProvider extends ChangeNotifier {
 
   String? fontFamily = AppSettings.instance.fontFamily;
 
+  /// 全局字体粗细
+  FontWeight fontWeight = FontWeight(AppSettings.instance.fontWeightValue);
+
   ColorScheme get currScheme =>
       themeMode == ThemeMode.dark ? darkScheme : lightScheme;
 
@@ -117,6 +120,12 @@ class ThemeProvider extends ChangeNotifier {
 
   void changeFontFamily(String? fontFamily) {
     this.fontFamily = fontFamily;
+    notifyListeners();
+  }
+
+  void changeFontWeight(FontWeight fontWeight) {
+    this.fontWeight = fontWeight;
+    AppSettings.instance.fontWeightValue = fontWeight.value;
     notifyListeners();
   }
 

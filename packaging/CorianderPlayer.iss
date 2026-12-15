@@ -1,8 +1,8 @@
-; Coriander Player - Windows installer definition (Inno Setup 6)
-#define MyAppName "Coriander Player"
+; Myself Player - Windows installer definition (Inno Setup 6)
+#define MyAppName "Myself Player"
 #define MyAppVersion "1.5.1"
-#define MyAppPublisher "Ferry-200"
-#define MyAppURL "https://github.com/Ferry-200/coriander_player"
+#define MyAppPublisher "Myself"
+#define MyAppURL "https://github.com/Mr-liU-98/coriander_player"
 #define MyAppExeName "coriander_player.exe"
 #define MyAppId "{{07252F9E-639F-493F-BC77-8936A141889D}}"
 
@@ -15,12 +15,12 @@ AppPublisher={#MyAppPublisher}
 AppPublisherURL={#MyAppURL}
 AppSupportURL={#MyAppURL}
 AppUpdatesURL={#MyAppURL}/releases
-DefaultDirName={autopf}\CorianderPlayer
+DefaultDirName={autopf}\MyselfPlayer
 DefaultGroupName={#MyAppName}
 AllowNoIcons=yes
 LicenseFile=staging\LICENSE.txt
 OutputDir=output
-OutputBaseFilename=CorianderPlayer-{#MyAppVersion}-Setup
+OutputBaseFilename=MyselfPlayer-{#MyAppVersion}-Setup
 SetupIconFile=staging\app_icon.ico
 UninstallDisplayIcon={app}\{#MyAppExeName}
 UninstallDisplayName={#MyAppName} {#MyAppVersion}

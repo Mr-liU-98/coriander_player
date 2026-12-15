@@ -55,6 +55,18 @@ class BassPlayer {
   /// 是否启用 wasapi 独占模式
   bool wasapiExclusive = false;
 
+  /// 用户设定的目标音量（音量滑块读取/持久化用），不受淡入淡出中间值影响
+  double _targetVolume = 1.0;
+
+  /// 音量淡入淡出定时器
+  Timer? _fadeTimer;
+
+  /// 暂停淡出进行中。此期间对外仍报告 paused，保证 UI/热键/SMTC 状态一致
+  bool _pausePending = false;
+
+  static const Duration fadeDuration = Duration(milliseconds: 400);
+  static const Duration _fadeTick = Duration(milliseconds: 20);
+
   Timer? _positionUpdater;
   final _positionStreamController = StreamController<double>.broadcast();
   final _playerStateStreamController =
@@ -75,6 +87,12 @@ class BassPlayer {
   PlayerState get playerState {
     if (_fstream == null) {
       return PlayerState.unknown;
+    }
+
+    /// 暂停淡出期间，通道仍在播放（音量递减到 0），
+    /// 但对外应显示为已暂停，避免 UI 与热键状态错乱。
+    if (_pausePending) {
+      return PlayerState.paused;
     }
 
     switch (_bass.BASS_ChannelIsActive(_fstream!)) {
@@ -102,12 +120,70 @@ class BassPlayer {
     }
   }
 
-  double get volumeDsp {
+  /// 对外（UI 滑块）暴露稳定的目标音量，淡入淡出过程中不随之跳动
+  double get volumeDsp => _targetVolume;
+
+  /// 读取当前通道的实时音量（淡入淡出用）
+  double get _currentVolumeDsp {
     if (_fstream == null) return 0;
 
     final volDsp = ffi.malloc.allocate<ffi.Float>(ffi.sizeOf<ffi.Float>());
     _bass.BASS_ChannelGetAttribute(_fstream!, BASS.BASS_ATTRIB_VOLDSP, volDsp);
     return volDsp.value;
+  }
+
+  /// 立即把音量写到通道（不做渐变）
+  void _applyVolume(double volume) {
+    if (_fstream == null) return;
+
+    if (_bass.BASS_ChannelSetAttribute(
+          _fstream!,
+          BASS.BASS_ATTRIB_VOLDSP,
+          volume,
+        ) ==
+        0) {
+      switch (_bass.BASS_ErrorGetCode()) {
+        case BASS.BASS_ERROR_HANDLE:
+          throw const FormatException("handle is not a valid channel.");
+        case BASS.BASS_ERROR_ILLTYPE:
+          throw const FormatException("attrib is not valid.");
+        case BASS.BASS_ERROR_ILLPARAM:
+          throw const FormatException("value is not valid.");
+      }
+    }
+  }
+
+  void _cancelFade() {
+    _fadeTimer?.cancel();
+    _fadeTimer = null;
+  }
+
+  /// 在 [duration] 内把实时音量从当前值平滑过渡到 [target]。
+  /// [onComplete] 在渐变结束后（或无需渐变时）同步回调一次。
+  void _fadeTo(double target,
+      {Duration duration = fadeDuration, void Function()? onComplete}) {
+    _cancelFade();
+    final from = _currentVolumeDsp;
+    if ((from - target).abs() < 0.001) {
+      onComplete?.call();
+      return;
+    }
+
+    final steps = (duration.inMilliseconds / _fadeTick.inMilliseconds)
+        .round()
+        .clamp(1, 1000);
+    var step = 0;
+    _fadeTimer = Timer.periodic(_fadeTick, (timer) {
+      step++;
+      final t = (step / steps).clamp(0.0, 1.0).toDouble();
+      _applyVolume(from + (target - from) * t);
+      if (step >= steps) {
+        timer.cancel();
+        _fadeTimer = null;
+        _applyVolume(target);
+        onComplete?.call();
+      }
+    });
   }
 
   /// update every 33ms
@@ -257,6 +333,8 @@ class BassPlayer {
   /// if setSource has been called once,
   /// it will pause current channel and free current stream.
   void setSource(String path) {
+    _cancelFade();
+    _pausePending = false;
     if (_fstream != null) {
       _positionUpdater?.cancel();
       freeFStream();
@@ -319,23 +397,18 @@ class BassPlayer {
   }
 
   /// [BASS_ATTRIB_VOLDSP] attribute does have direct effect on decoding/recording channels.
+  ///
+  /// 用户手动调整音量时立即生效（打断进行中的淡入淡出），不引入延迟。
   void setVolumeDsp(double volume) {
-    if (_fstream == null) return;
+    _targetVolume = volume;
+    final wasPausing = _pausePending;
+    _cancelFade();
+    _applyVolume(volume);
 
-    if (_bass.BASS_ChannelSetAttribute(
-          _fstream!,
-          BASS.BASS_ATTRIB_VOLDSP,
-          volume,
-        ) ==
-        0) {
-      switch (_bass.BASS_ErrorGetCode()) {
-        case BASS.BASS_ERROR_HANDLE:
-          throw const FormatException("handle is not a valid channel.");
-        case BASS.BASS_ERROR_ILLTYPE:
-          throw const FormatException("attrib is not valid.");
-        case BASS.BASS_ERROR_ILLPARAM:
-          throw const FormatException("value is not valid.");
-      }
+    /// 若发生在暂停淡出过程中：淡出定时器已被取消，
+    /// 需立即补上真正的暂停，避免“显示已暂停但仍在播放”。
+    if (wasPausing) {
+      _pauseNow();
     }
   }
 
@@ -416,25 +489,33 @@ class BassPlayer {
   void start() {
     if (_fstream == null) return;
 
+    _pausePending = false;
+    _cancelFade();
+
     if (wasapiExclusive) {
-      return _start_wasapiExclusive();
-    }
-    if (_bass.BASS_ChannelStart(_fstream!) == 0) {
-      switch (_bass.BASS_ErrorGetCode()) {
-        case BASS.BASS_ERROR_HANDLE:
-          throw const FormatException("handle is not a valid channel.");
-        case BASS.BASS_ERROR_DECODE:
-          throw const FormatException(
-              "handle is a decoding channel, so cannot be played.");
-        case BASS.BASS_ERROR_START:
-          _startDevice();
-          start();
-          break;
+      _start_wasapiExclusive();
+    } else {
+      if (_bass.BASS_ChannelStart(_fstream!) == 0) {
+        switch (_bass.BASS_ErrorGetCode()) {
+          case BASS.BASS_ERROR_HANDLE:
+            throw const FormatException("handle is not a valid channel.");
+          case BASS.BASS_ERROR_DECODE:
+            throw const FormatException(
+                "handle is a decoding channel, so cannot be played.");
+          case BASS.BASS_ERROR_START:
+            _startDevice();
+            start();
+            break;
+        }
       }
+
+      _playerStateStreamController.add(playerState);
+      _positionUpdater = _getPositionUpdater();
     }
 
-    _playerStateStreamController.add(playerState);
-    _positionUpdater = _getPositionUpdater();
+    /// 播放/恢复时音量从 0 平滑淡入到目标音量
+    _applyVolume(0);
+    _fadeTo(_targetVolume);
   }
 
   void _pause_wasapiExclusive() {
@@ -444,30 +525,45 @@ class BassPlayer {
     }
   }
 
-  /// pause channel, call [start] to resume channel
-  ///
-  /// do nothing if [setSource] hasn't been called
-  void pause() {
+  /// 真正执行暂停（音量已淡出到 0）
+  void _pauseNow() {
     if (_fstream == null) return;
 
     if (wasapiExclusive) {
-      return _pause_wasapiExclusive();
-    }
-
-    if (_bass.BASS_ChannelPause(_fstream!) == 0) {
-      switch (_bass.BASS_ErrorGetCode()) {
-        case BASS.BASS_ERROR_HANDLE:
-          throw const FormatException("handle is not a valid channel.");
-        case BASS.BASS_ERROR_DECODE:
-          throw const FormatException(
-              "handle is a decoding channel, so cannot be played or paused.");
-        case BASS.BASS_ERROR_NOPLAY:
-          throw const FormatException("The channel is not playing.");
+      if (_bassWasapi.BASS_WASAPI_Stop(BASS.FALSE) == BASS.TRUE) {
+        _positionUpdater?.cancel();
       }
+    } else {
+      if (_bass.BASS_ChannelPause(_fstream!) == 0) {
+        switch (_bass.BASS_ErrorGetCode()) {
+          case BASS.BASS_ERROR_HANDLE:
+            throw const FormatException("handle is not a valid channel.");
+          case BASS.BASS_ERROR_DECODE:
+            throw const FormatException(
+                "handle is a decoding channel, so cannot be played or paused.");
+          case BASS.BASS_ERROR_NOPLAY:
+            throw const FormatException("The channel is not playing.");
+        }
+      }
+      _positionUpdater?.cancel();
     }
 
-    _playerStateStreamController.add(playerState);
-    _positionUpdater?.cancel();
+    _pausePending = false;
+    _playerStateStreamController.add(PlayerState.paused);
+  }
+
+  /// pause channel, call [start] to resume channel
+  ///
+  /// 先把音量平滑降到 0，再真正暂停，实现“暂停时声音缓慢变小”。
+  /// do nothing if [setSource] hasn't been called
+  void pause() {
+    if (_fstream == null) return;
+    if (_pausePending) return;
+
+    _pausePending = true;
+    /// 立即通知 UI 为暂停状态，不必等淡出结束
+    _playerStateStreamController.add(PlayerState.paused);
+    _fadeTo(0, onComplete: _pauseNow);
   }
 
   /// set channel's position to given [position]
@@ -524,6 +620,7 @@ class BassPlayer {
   ///
   /// Also free the bass.dll.
   void free() {
+    _cancelFade();
     if (wasapiExclusive) {
       _bassWasapi.BASS_WASAPI_Free();
     }

@@ -54,7 +54,7 @@ class _TitleBar_Small extends StatelessWidget {
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 8.0),
                   child: Text(
-                    "Coriander Player",
+                    "Myself Player",
                     style: TextStyle(color: scheme.onSurface, fontSize: 16),
                   ),
                 ),
@@ -86,7 +86,7 @@ class _TitleBar_Medium extends StatelessWidget {
             child: Row(
               children: [
                 Text(
-                  "Coriander Player",
+                  "Myself Player",
                   style: TextStyle(color: scheme.onSurface, fontSize: 16),
                 ),
                 const Expanded(
@@ -133,7 +133,7 @@ class _TitleBar_Large extends StatelessWidget {
                         Image.asset("app_icon.ico", width: 24, height: 24),
                         const SizedBox(width: 8.0),
                         Text(
-                          "Coriander Player",
+                          "Myself Player",
                           style: TextStyle(
                             color: scheme.onSurface,
                             fontSize: 16,

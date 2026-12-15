@@ -211,6 +211,57 @@ class SelectFontCombobox extends StatelessWidget {
   }
 }
 
+/// 字体粗细选择：在“自定义字体”下调整全局字重
+class FontWeightControl extends StatelessWidget {
+  const FontWeightControl({super.key});
+
+  static const _weights = <FontWeight>[
+    FontWeight.w100,
+    FontWeight.w300,
+    FontWeight.w400,
+    FontWeight.w500,
+    FontWeight.w700,
+    FontWeight.w900,
+  ];
+
+  static String _label(FontWeight w) {
+    return switch (w.value) {
+      100 => "极细",
+      300 => "细",
+      400 => "常规",
+      500 => "中等",
+      700 => "粗",
+      900 => "特粗",
+      _ => "${w.value}",
+    };
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Provider.of<ThemeProvider>(context);
+    return SettingsTile(
+      description: "字体粗细",
+      action: DropdownButton<FontWeight>(
+        value: _weights.contains(theme.fontWeight)
+            ? theme.fontWeight
+            : FontWeight.w400,
+        onChanged: (value) async {
+          if (value == null) return;
+          theme.changeFontWeight(value);
+          await AppSettings.instance.saveSettings();
+        },
+        items: [
+          for (final w in _weights)
+            DropdownMenuItem<FontWeight>(
+              value: w,
+              child: Text(_label(w)),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
 class _FontSelector extends StatelessWidget {
   const _FontSelector({required this.installedFont});
   final List<InstalledFont> installedFont;

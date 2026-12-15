@@ -66,6 +66,7 @@ class Entry extends StatelessWidget {
   ThemeData fromSchemeAndFontFamily({
     required ColorScheme colorScheme,
     String? fontFamily,
+    FontWeight? fontWeight,
   }) {
     final bool isDark = colorScheme.brightness == Brightness.dark;
 
@@ -75,7 +76,7 @@ class Entry extends StatelessWidget {
     final Color onPrimarySurfaceColor =
         isDark ? colorScheme.onSurface : colorScheme.onPrimary;
 
-    return ThemeData(
+    final theme = ThemeData(
       fontFamily: fontFamily,
       colorScheme: colorScheme,
       brightness: colorScheme.brightness,
@@ -88,6 +89,19 @@ class Entry extends StatelessWidget {
       applyElevationOverlayColor: isDark,
       useMaterial3: true,
       dialogTheme: DialogThemeData(backgroundColor: colorScheme.surface),
+    );
+
+    /// 统一把字体粗细应用到正文与标题的 textTheme。
+    /// 使用 apply 可保留各文本样式的字号，仅覆盖字重。
+    return theme.copyWith(
+      textTheme: theme.textTheme.apply(
+        fontFamily: fontFamily,
+        fontWeight: fontWeight,
+      ),
+      primaryTextTheme: theme.primaryTextTheme.apply(
+        fontFamily: fontFamily,
+        fontWeight: fontWeight,
+      ),
     );
   }
 
@@ -102,10 +116,12 @@ class Entry extends StatelessWidget {
           debugShowCheckedModeBanner: false,
           theme: fromSchemeAndFontFamily(
             fontFamily: theme.fontFamily,
+            fontWeight: theme.fontWeight,
             colorScheme: theme.lightScheme,
           ),
           darkTheme: fromSchemeAndFontFamily(
             fontFamily: theme.fontFamily,
+            fontWeight: theme.fontWeight,
             colorScheme: theme.darkScheme,
           ),
           themeMode: theme.themeMode,

@@ -18,7 +18,7 @@ Future<Uint8List?> getPictureFromPath(
         path: path, width: width, height: height);
 
 /// for Flutter
-/// 只支持读取 ID3V2, VorbisComment, Mp4Ilst 存储的内嵌歌词
+/// 读取内嵌歌词（USLT/LYRICS/©lyr 及 TXXX:LYRICS/歌词/SYLT 等自定义歌词帧），
 /// 以及相同目录相同文件名的 .lrc 外挂歌词（utf-8 or utf-16）
 Future<String?> getLyricFromPath({required String path}) =>
     RustLib.instance.api.crateApiTagReaderGetLyricFromPath(path: path);

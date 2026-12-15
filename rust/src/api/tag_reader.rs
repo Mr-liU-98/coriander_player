@@ -520,15 +520,47 @@ pub fn get_picture_from_path(path: String, width: u32, height: u32) -> Option<Ve
     pic_option
 }
 
-fn _get_lyric_from_lofty(path: &String) -> Option<String> {
-    if let Ok(tagged_file) = lofty::read_from_path(&path) {
-        let tag = tagged_file
-            .primary_tag()
-            .or_else(|| tagged_file.first_tag())?;
-        let lyric_tag = tag.get(&ItemKey::Lyrics)?;
-        let lyric = lyric_tag.value().text()?;
+/// 判断一个标签的描述/键名是否看起来像“歌词”。
+///
+/// 不同软件写入内嵌歌词时使用的键五花八门，除了标准的 USLT / LYRICS / ©lyr，
+/// 常见的还有 TXXX(LYRICS)、TXXX(歌词)、TXXX(unsyncedlyrics)、SYLT 等。
+/// 原实现只读取 `ItemKey::Lyrics`（对应 ID3v2 的 USLT 等），导致这些文件识别不到。
+fn _looks_like_lyric_key(key: &str) -> bool {
+    let key = key.to_lowercase();
+    let normalized: String = key.chars().filter(|c| !c.is_whitespace()).collect();
+    normalized.contains("lyric")
+        || normalized.contains("歌词")
+        || normalized.contains("uslt")
+        || normalized.contains("sylt")
+}
 
-        return Some(lyric.to_string());
+fn _get_lyric_from_lofty(path: &String) -> Option<String> {
+    let tagged_file = lofty::read_from_path(path).ok()?;
+
+    // 1) 标准歌词键（USLT / Vorbis LYRICS / MP4 ©lyr / APE Lyrics），
+    //    遍历所有标签，不再局限于 primary tag。
+    for tag in tagged_file.tags() {
+        if let Some(lyric) = tag
+            .get(&ItemKey::Lyrics)
+            .and_then(|item| item.value().text())
+            .filter(|text| !text.trim().is_empty())
+        {
+            return Some(lyric.to_string());
+        }
+    }
+
+    // 2) 兜底：遍历所有标签的所有条目，按“描述/键名”匹配歌词关键词。
+    //    覆盖 TXXX(LYRICS/歌词/unsyncedlyrics)、SYLT 以及非标准 Vorbis 键等情况。
+    //    这些条目通常被 lofty 归为 ItemKey::Unknown，但 description 会保留原始键名。
+    for tag in tagged_file.tags() {
+        for item in tag.items() {
+            let description = item.description();
+            if !description.is_empty() && _looks_like_lyric_key(description) {
+                if let Some(lyric) = item.value().text().filter(|t| !t.trim().is_empty()) {
+                    return Some(lyric.to_string());
+                }
+            }
+        }
     }
 
     None
@@ -563,8 +595,9 @@ fn _get_lyric_from_lrc_file(path: &String) -> anyhow::Result<String> {
 }
 
 /// for Flutter   
-/// 只支持读取 ID3V2, VorbisComment, Mp4Ilst 存储的内嵌歌词
-/// 以及相同目录相同文件名的 .lrc 外挂歌词（utf-8 or utf-16）
+/// 读取内嵌歌词：标准的 ID3V2(USLT), VorbisComment(LYRICS), Mp4Ilst(©lyr), APE(Lyrics)，
+/// 以及自定义歌词帧（如 TXXX:LYRICS / TXXX:歌词 / unsyncedlyrics / SYLT，按描述名匹配）；
+/// 若内嵌歌词不存在，则读取相同目录相同文件名的 .lrc 外挂歌词（utf-8 or utf-16）。
 pub fn get_lyric_from_path(path: String) -> Option<String> {
     return _get_lyric_from_lofty(&path).or_else(|| match _get_lyric_from_lrc_file(&path) {
         Ok(val) => Some(val),

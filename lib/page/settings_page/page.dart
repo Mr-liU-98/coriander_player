@@ -33,6 +33,8 @@ class SettingsPage extends StatelessWidget {
           SizedBox(height: 16.0),
           SelectFontCombobox(),
           SizedBox(height: 16.0),
+          FontWeightControl(),
+          SizedBox(height: 16.0),
           ArtistSeparatorEditor(),
           SizedBox(height: 16.0),
           CreateIssueTile(),

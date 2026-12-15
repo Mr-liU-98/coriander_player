@@ -67,6 +67,9 @@ class AppSettings {
   String? fontFamily;
   String? fontPath;
 
+  /// 全局字体粗细（FontWeight.value），默认常规
+  int fontWeightValue = FontWeight.normal.value;
+
   late String artistSplitPattern = artistSeparator.join("|");
 
   static final AppSettings _instance = AppSettings._();
@@ -201,6 +204,11 @@ class AppSettings {
         _instance.fontFamily = ff;
         _instance.fontPath = fp;
       }
+
+      final fw = settingsMap["FontWeight"];
+      if (fw != null && fw is int) {
+        _instance.fontWeightValue = fw;
+      }
     } catch (err, trace) {
       LOGGER.e(err, stackTrace: trace);
     }
@@ -222,6 +230,7 @@ class AppSettings {
         "IsWindowMaximized": isMaximized,
         "FontFamily": fontFamily,
         "FontPath": fontPath,
+        "FontWeight": fontWeightValue,
       };
 
       // 只有在窗口不是最大化且不是全屏时才保存窗口尺寸
