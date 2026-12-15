@@ -7,6 +7,7 @@ import 'package:coriander_player/hotkeys_helper.dart';
 import 'package:coriander_player/src/rust/api/logger.dart';
 import 'package:coriander_player/src/rust/frb_generated.dart';
 import 'package:coriander_player/theme_provider.dart';
+import 'package:coriander_player/tray_service.dart';
 import 'package:coriander_player/utils.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -73,6 +74,7 @@ Future<void> main() async {
   final welcome = !File("$supportPath\\index.json").existsSync();
 
   await initWindow();
+  await TrayService.instance.init();
 
   runApp(Entry(welcome: welcome));
 }

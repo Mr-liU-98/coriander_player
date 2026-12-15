@@ -8,6 +8,13 @@ import 'package:path/path.dart' as path;
 import 'package:path_provider/path_provider.dart';
 import 'package:window_manager/window_manager.dart';
 
+/// 点击窗口右上角 X 时的行为
+enum CloseBehavior {
+  ask,
+  minimizeToTray,
+  exit,
+}
+
 /// 把旧的 app data 目录（如果存在）移到新的目录
 /// 只在新 app data 目录没有数据时进行
 /// 从 C:\Users\$username\AppData\Roaming\com.example\coriander_player 移到 C:\Users\$username\Documents\coriander_player
@@ -61,6 +68,10 @@ class AppSettings {
 
   /// 歌词来源：true，本地优先；false，在线优先
   bool localLyricFirst = true;
+
+  /// 关闭窗口时：每次询问 / 最小化到系统托盘 / 直接退出
+  CloseBehavior closeBehavior = CloseBehavior.ask;
+
   Size windowSize = const Size(1280, 756);
   bool isWindowMaximized = false;
 
@@ -186,6 +197,11 @@ class AppSettings {
         _instance.localLyricFirst = llf;
       }
 
+      final cb = settingsMap["CloseBehavior"];
+      if (cb is int && cb >= 0 && cb < CloseBehavior.values.length) {
+        _instance.closeBehavior = CloseBehavior.values[cb];
+      }
+
       final sizeStr = settingsMap["WindowSize"];
       if (sizeStr != null) {
         final sizeStrs = (sizeStr as String).split(",");
@@ -207,7 +223,7 @@ class AppSettings {
 
       final fw = settingsMap["FontWeight"];
       if (fw != null && fw is int) {
-        _instance.fontWeightValue = fw;
+        _instance.fontWeightValue = fw < 350 ? 300 : (fw < 650 ? 400 : 700);
       }
     } catch (err, trace) {
       LOGGER.e(err, stackTrace: trace);
@@ -227,6 +243,7 @@ class AppSettings {
         "DefaultTheme": defaultTheme,
         "ArtistSeparator": artistSeparator,
         "LocalLyricFirst": localLyricFirst,
+        "CloseBehavior": closeBehavior.index,
         "IsWindowMaximized": isMaximized,
         "FontFamily": fontFamily,
         "FontPath": fontPath,

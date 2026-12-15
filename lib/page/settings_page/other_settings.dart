@@ -51,6 +51,52 @@ class _DefaultLyricSourceControlState extends State<DefaultLyricSourceControl> {
   }
 }
 
+/// 关闭窗口时的行为：每次询问 / 最小化到托盘 / 直接退出。
+/// 选择后三项之一即等于“记住我的选择”。
+class CloseBehaviorControl extends StatefulWidget {
+  const CloseBehaviorControl({super.key});
+
+  @override
+  State<CloseBehaviorControl> createState() => _CloseBehaviorControlState();
+}
+
+class _CloseBehaviorControlState extends State<CloseBehaviorControl> {
+  final settings = AppSettings.instance;
+
+  @override
+  Widget build(BuildContext context) {
+    return SettingsTile(
+      description: "关闭窗口时",
+      action: SegmentedButton<CloseBehavior>(
+        showSelectedIcon: false,
+        segments: const [
+          ButtonSegment<CloseBehavior>(
+            value: CloseBehavior.ask,
+            label: Text("询问"),
+          ),
+          ButtonSegment<CloseBehavior>(
+            value: CloseBehavior.minimizeToTray,
+            label: Text("最小化到托盘"),
+          ),
+          ButtonSegment<CloseBehavior>(
+            value: CloseBehavior.exit,
+            label: Text("关闭播放器"),
+          ),
+        ],
+        selected: {settings.closeBehavior},
+        onSelectionChanged: (newSelection) async {
+          if (newSelection.first == settings.closeBehavior) return;
+
+          setState(() {
+            settings.closeBehavior = newSelection.first;
+          });
+          await settings.saveSettings();
+        },
+      ),
+    );
+  }
+}
+
 class AudioLibraryEditor extends StatelessWidget {
   const AudioLibraryEditor({super.key});
 

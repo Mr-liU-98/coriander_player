@@ -21,6 +21,8 @@ class SettingsPage extends StatelessWidget {
           SizedBox(height: 16.0),
           DefaultLyricSourceControl(),
           SizedBox(height: 16.0),
+          CloseBehaviorControl(),
+          SizedBox(height: 16.0),
           DynamicThemeSwitch(),
           SizedBox(height: 16.0),
           UseSystemThemeSwitch(),

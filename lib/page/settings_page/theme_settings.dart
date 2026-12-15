@@ -320,23 +320,17 @@ class FontWeightControl extends StatelessWidget {
   const FontWeightControl({super.key});
 
   static const weights = <FontWeight>[
-    FontWeight.w100,
     FontWeight.w300,
     FontWeight.w400,
-    FontWeight.w500,
     FontWeight.w700,
-    FontWeight.w900,
   ];
 
   static String label(FontWeight w) {
     return switch (w.value) {
-      100 => "极细",
       300 => "细",
       400 => "常规",
-      500 => "中等",
       700 => "粗",
-      900 => "特粗",
-      _ => "${w.value}",
+      _ => "常规",
     };
   }
 

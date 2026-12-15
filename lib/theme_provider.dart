@@ -6,17 +6,10 @@ import 'package:flutter/material.dart';
 /// 把整数值（设置里持久化）转换为 FontWeight 常量。
 /// FontWeight 没有公开的 int 构造函数，只能用预定义常量。
 FontWeight _fontWeightFromValue(int value) {
-  return switch (value) {
-    100 => FontWeight.w100,
-    200 => FontWeight.w200,
-    300 => FontWeight.w300,
-    500 => FontWeight.w500,
-    600 => FontWeight.w600,
-    700 => FontWeight.w700,
-    800 => FontWeight.w800,
-    900 => FontWeight.w900,
-    _ => FontWeight.w400,
-  };
+  // 设置项现在只保留细 / 常规 / 粗三档，旧档位自动就近映射。
+  if (value < 350) return FontWeight.w300;
+  if (value < 650) return FontWeight.w400;
+  return FontWeight.w700;
 }
 
 class ThemeProvider extends ChangeNotifier {
