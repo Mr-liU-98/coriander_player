@@ -103,13 +103,17 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Get-ChildItem "packaging\output\*.exe" | Select-Object Name, Length
 
-      - name: Publish ISCC log on failure
+      - name: Publish build logs on failure
         if: failure()
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: iscc-log-latest
-          name: ISCC log (latest diagnostics)
-          body_path: iscc.log
+          tag_name: build-log-latest
+          name: Build log (latest diagnostics)
+          body: |
+            Diagnostics for the failed build. Download the log assets below.
+          files: |
+            flutter_build.log
+            iscc.log
           fail_on_unmatched_files: false
 
       - name: Upload installer artifact
