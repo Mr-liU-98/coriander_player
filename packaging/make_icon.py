@@ -1,13 +1,19 @@
-"""Generate multi-size app_icon.ico from app_icon.svg (no system libs required)."""
+"""Generate multi-size app_icon.ico from packaging/app_icon.svg (no system libs required)."""
 import io
+import os
 import sys
 import subprocess
-from PIL import Image
 
 subprocess.check_call([sys.executable, "-m", "pip", "install", "--quiet", "resvg-py", "Pillow"])
 from resvg_py import svg_to_bytes
+from PIL import Image
 
-with open("app_icon.svg", "r", encoding="utf-8") as f:
+# Run from repository root: python packaging/make_icon.py
+# The SVG lives at packaging/app_icon.svg in the repo; fall back to root for local use.
+svg_path = os.path.join("packaging", "app_icon.svg")
+if not os.path.isfile(svg_path):
+    svg_path = "app_icon.svg"
+with open(svg_path, "r", encoding="utf-8") as f:
     svg = f.read()
 
 png = svg_to_bytes(svg_string=svg, width=256, height=256)
