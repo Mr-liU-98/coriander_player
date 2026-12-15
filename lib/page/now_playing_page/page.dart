@@ -601,23 +601,13 @@ class __NowPlayingInfoState extends State<_NowPlayingInfo>
   final playbackService = PlayService.instance.playbackService;
   Future<ImageProvider<Object>?>? nowPlayingCover;
 
-  /// 圆形封面旋转控制器：持续 repeat，通过 timeScale 控制转速。
-  late final AnimationController _coverRotationController =
-      AnimationController(
-    vsync: this,
-    duration: const Duration(seconds: 16),
-  )..repeat();
-
-  /// 转速缓冲控制器：0→1 平滑加速、1→0 平滑减速，避免骤转骤停。
-  late final AnimationController _speedController = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 1200),
-  );
-  late final Animation<double> _speedAnimation = CurvedAnimation(
-    parent: _speedController,
-    curve: Curves.easeInOutCubic,
-    reverseCurve: Curves.easeInOutCubic,
-  );
+  /// 黑胶旋转：用 ticker 逐帧累加角度，转速做指数阻尼实现平滑加减速。
+  static const double _normalTurnsPerSecond = 1 / 16; // 16 秒一圈
+  final ValueNotifier<double> _spinTurns = ValueNotifier(0.0);
+  double _spinVelocity = 0;
+  double _targetVelocity = 0;
+  Duration? _lastTick;
+  late final Ticker _spinTicker;
 
   /// 播放状态订阅。
   StreamSubscription<PlayerState>? _playerStateSub;
@@ -628,13 +618,21 @@ class __NowPlayingInfoState extends State<_NowPlayingInfo>
     });
   }
 
-  /// 根据播放状态平滑改变转速：播放渐渐转起来，暂停渐渐停下。
+  /// 每帧按阻尼系数逼近目标转速，再累加角度。
+  void _onSpinFrame(Duration elapsed) {
+    final dt = _lastTick == null
+        ? 1 / 60
+        : (elapsed - _lastTick!).inMicroseconds / 1e6;
+    _lastTick = elapsed;
+    // 约 0.25s 时间常数，1 秒左右基本达到/归零目标转速，避免骤转骤停。
+    _spinVelocity +=
+        (_targetVelocity - _spinVelocity) * (dt / 0.25).clamp(0.0, 1.0).toDouble();
+    _spinTurns.value += _spinVelocity * dt;
+  }
+
+  /// 播放渐渐转起来，暂停渐渐停下。
   void syncCoverRotation(PlayerState state) {
-    if (state == PlayerState.playing) {
-      _speedController.forward();
-    } else {
-      _speedController.reverse();
-    }
+    _targetVelocity = state == PlayerState.playing ? _normalTurnsPerSecond : 0;
   }
 
   @override
@@ -642,14 +640,12 @@ class __NowPlayingInfoState extends State<_NowPlayingInfo>
     super.initState();
     playbackService.addListener(updateCover);
     nowPlayingCover = playbackService.nowPlaying?.largeCover;
-    /// 转速跟随缓冲动画：0 静止，1 正常旋转。
-    _speedController.addListener(() {
-      _coverRotationController.timeScale = _speedAnimation.value;
-    });
-    /// 按当前状态直接设初始转速，不播放开场加速动画。
-    final playing = playbackService.playerState == PlayerState.playing;
-    _speedController.value = playing ? 1.0 : 0.0;
-    _coverRotationController.timeScale = playing ? 1.0 : 0.0;
+    _spinTicker = createTicker(_onSpinFrame);
+    _targetVelocity = playbackService.playerState == PlayerState.playing
+        ? _normalTurnsPerSecond
+        : 0;
+    _spinVelocity = _targetVelocity; // 初始直接到位，不开场加速
+    _spinTicker.start();
     _playerStateSub = playbackService.playerStateStream.listen(syncCoverRotation);
   }
 
@@ -683,8 +679,10 @@ class __NowPlayingInfoState extends State<_NowPlayingInfo>
       const double recordSize = 400.0;
       const double coverRatio = 0.8;
       final double coverSize = recordSize * coverRatio;
-      return RotationTransition(
-        turns: _coverRotationController,
+      return ValueListenableBuilder<double>(
+        valueListenable: _spinTurns,
+        builder: (context, turns, _) => RotationTransition(
+        turns: AlwaysStoppedAnimation(turns),
         child: Container(
           width: recordSize,
           height: recordSize,
@@ -766,6 +764,7 @@ class __NowPlayingInfoState extends State<_NowPlayingInfo>
               ),
             ],
           ),
+        ),
         ),
       );
     }
@@ -870,8 +869,8 @@ class __NowPlayingInfoState extends State<_NowPlayingInfo>
   void dispose() {
     playbackService.removeListener(updateCover);
     _playerStateSub?.cancel();
-    _speedController.dispose();
-    _coverRotationController.dispose();
+    _spinTicker.stop();
+    _spinTurns.dispose();
     super.dispose();
   }
 }
