@@ -29,14 +29,26 @@ jobs:
         shell: pwsh
         run: choco install innosetup -y --no-progress
 
+      - name: Generate gitignored API-key stub
+        shell: pwsh
+        run: |
+          # The upstream repo gitignores lib/page/settings_page/cpfeedback_key.dart.
+          # It only defines a token used by the in-app "create issue" feature.
+          # Recreate a stub in CI so the project compiles from a clean clone.
+          $dir = "lib\page\settings_page"
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          $key = '${env:CPFEEDBACK_KEY}'
+          if ([string]::IsNullOrEmpty($key)) { $key = 'PLACEHOLDER_TOKEN_NOT_CONFIGURED' }
+          "const String CPFEEDBACK_KEY = '$key';" | Set-Content -Path "$dir\cpfeedback_key.dart" -Encoding utf8
+          Get-Content "$dir\cpfeedback_key.dart"
+
       - name: Get dependencies
         run: flutter pub get
 
       - name: Build Windows app (release)
         shell: pwsh
         run: |
-          flutter doctor -v 2>&1 | Tee-Object -FilePath flutter_build.log
-          flutter build windows --release 2>&1 | Tee-Object -FilePath flutter_build.log -Append
+          flutter build windows --release 2>&1 | Tee-Object -FilePath flutter_build.log
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Publish log on failure
@@ -107,5 +119,6 @@ jobs:
           body: |
             Automatically built by GitHub Actions from the latest source.
             Windows x64 installer (.exe), includes all 8 BASS DLLs and desktop_lyric.
+            Note: the in-app "create issue" feature uses a placeholder token; set CPFEEDBACK_KEY repo secret to enable it.
           files: packaging\output\*.exe
           fail_on_unmatched_files: true
