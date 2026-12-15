@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   build-installer:
-    runs-on: windows-latest
+    runs-on: windows-2022
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
@@ -25,11 +25,6 @@ jobs:
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@stable
 
-      - name: Setup MSVC (VS 2022 dev env)
-        uses: ilammy/msvc-dev-cmd@v1
-        with:
-          vsversion: "2022"
-
       - name: Install Inno Setup 6
         shell: pwsh
         run: choco install innosetup -y --no-progress
@@ -40,7 +35,8 @@ jobs:
       - name: Build Windows app (release)
         shell: pwsh
         run: |
-          flutter build windows --release 2>&1 | Tee-Object -FilePath flutter_build.log
+          flutter doctor -v 2>&1 | Tee-Object -FilePath flutter_build.log
+          flutter build windows --release 2>&1 | Tee-Object -FilePath flutter_build.log -Append
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Publish log on failure
