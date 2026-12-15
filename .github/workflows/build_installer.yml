@@ -34,8 +34,6 @@ jobs:
         env:
           CPFEEDBACK_TOKEN: ${{ secrets.CPFEEDBACK_KEY }}
         run: |
-          # Upstream gitignores lib/page/settings_page/cpfeedback_key.dart.
-          # It only defines a token for the in-app "create issue" feature.
           $dir = "lib\page\settings_page"
           New-Item -ItemType Directory -Force -Path $dir | Out-Null
           $key = $env:CPFEEDBACK_TOKEN
@@ -52,15 +50,6 @@ jobs:
         run: |
           flutter build windows --release 2>&1 | Tee-Object -FilePath flutter_build.log
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
-      - name: Publish log on failure
-        if: failure()
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: build-log-latest
-          name: Build log (latest diagnostics)
-          body_path: flutter_build.log
-          fail_on_unmatched_files: false
 
       - name: Download BASS x64 DLLs (all 8)
         shell: pwsh
@@ -96,15 +85,26 @@ jobs:
           Copy-Item "build\windows\x64\runner\Release\*" "packaging\staging\app" -Recurse -Force
           Copy-Item "LICENSE" "packaging\staging\LICENSE.txt" -Force
           Copy-Item "app_icon.ico" "packaging\staging\app_icon.ico" -Force
+          Get-ChildItem "packaging\staging" -Recurse | Select-Object FullName
 
       - name: Compile installer
         shell: pwsh
         run: |
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
           if (-not (Test-Path $iscc)) { $iscc = "${env:ProgramFiles}\Inno Setup 6\ISCC.exe" }
-          & $iscc "${{ github.workspace }}\packaging\CorianderPlayer.iss"
+          "ISCC: $iscc" | Tee-Object -FilePath iscc.log
+          & $iscc "${{ github.workspace }}\packaging\CorianderPlayer.iss" 2>&1 | Tee-Object -FilePath iscc.log -Append
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Get-ChildItem "packaging\output\*.exe" | Select-Object Name, Length
+
+      - name: Publish ISCC log on failure
+        if: failure()
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: iscc-log-latest
+          name: ISCC log (latest diagnostics)
+          body_path: iscc.log
+          fail_on_unmatched_files: false
 
       - name: Upload installer artifact
         uses: actions/upload-artifact@v4
@@ -121,6 +121,5 @@ jobs:
           body: |
             Automatically built by GitHub Actions from the latest source.
             Windows x64 installer (.exe), includes all 8 BASS DLLs and desktop_lyric.
-            Note: in-app "create issue" uses a placeholder token; set CPFEEDBACK_KEY repo secret to enable it.
           files: packaging\output\*.exe
           fail_on_unmatched_files: true
