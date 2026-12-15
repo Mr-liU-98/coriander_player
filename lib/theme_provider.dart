@@ -3,6 +3,22 @@ import 'package:coriander_player/library/audio_library.dart';
 import 'package:coriander_player/play_service/play_service.dart';
 import 'package:flutter/material.dart';
 
+/// 把整数值（设置里持久化）转换为 FontWeight 常量。
+/// FontWeight 没有公开的 int 构造函数，只能用预定义常量。
+FontWeight _fontWeightFromValue(int value) {
+  return switch (value) {
+    100 => FontWeight.w100,
+    200 => FontWeight.w200,
+    300 => FontWeight.w300,
+    500 => FontWeight.w500,
+    600 => FontWeight.w600,
+    700 => FontWeight.w700,
+    800 => FontWeight.w800,
+    900 => FontWeight.w900,
+    _ => FontWeight.w400,
+  };
+}
+
 class ThemeProvider extends ChangeNotifier {
   ColorScheme lightScheme = ColorScheme.fromSeed(
     seedColor: Color(AppSettings.instance.defaultTheme),
@@ -17,7 +33,7 @@ class ThemeProvider extends ChangeNotifier {
   String? fontFamily = AppSettings.instance.fontFamily;
 
   /// 全局字体粗细
-  FontWeight fontWeight = FontWeight(AppSettings.instance.fontWeightValue);
+  FontWeight fontWeight = _fontWeightFromValue(AppSettings.instance.fontWeightValue);
 
   ColorScheme get currScheme =>
       themeMode == ThemeMode.dark ? darkScheme : lightScheme;

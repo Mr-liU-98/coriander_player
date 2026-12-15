@@ -92,16 +92,32 @@ class Entry extends StatelessWidget {
     );
 
     /// 统一把字体粗细应用到正文与标题的 textTheme。
-    /// 使用 apply 可保留各文本样式的字号，仅覆盖字重。
+    /// TextTheme.apply 不支持 fontWeight，因此用 copyWith 逐项覆盖字重，
+    /// 保留各文本样式原有的字号与颜色。
+    FontWeight? weight = fontWeight;
+    TextTheme applyWeight(TextTheme base) => weight == null
+        ? base
+        : base.copyWith(
+            displayLarge: base.displayLarge?.copyWith(fontWeight: weight),
+            displayMedium: base.displayMedium?.copyWith(fontWeight: weight),
+            displaySmall: base.displaySmall?.copyWith(fontWeight: weight),
+            headlineLarge: base.headlineLarge?.copyWith(fontWeight: weight),
+            headlineMedium: base.headlineMedium?.copyWith(fontWeight: weight),
+            headlineSmall: base.headlineSmall?.copyWith(fontWeight: weight),
+            titleLarge: base.titleLarge?.copyWith(fontWeight: weight),
+            titleMedium: base.titleMedium?.copyWith(fontWeight: weight),
+            titleSmall: base.titleSmall?.copyWith(fontWeight: weight),
+            bodyLarge: base.bodyLarge?.copyWith(fontWeight: weight),
+            bodyMedium: base.bodyMedium?.copyWith(fontWeight: weight),
+            bodySmall: base.bodySmall?.copyWith(fontWeight: weight),
+            labelLarge: base.labelLarge?.copyWith(fontWeight: weight),
+            labelMedium: base.labelMedium?.copyWith(fontWeight: weight),
+            labelSmall: base.labelSmall?.copyWith(fontWeight: weight),
+          );
+
     return theme.copyWith(
-      textTheme: theme.textTheme.apply(
-        fontFamily: fontFamily,
-        fontWeight: fontWeight,
-      ),
-      primaryTextTheme: theme.primaryTextTheme.apply(
-        fontFamily: fontFamily,
-        fontWeight: fontWeight,
-      ),
+      textTheme: applyWeight(theme.textTheme),
+      primaryTextTheme: applyWeight(theme.primaryTextTheme),
     );
   }
 
