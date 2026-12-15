@@ -97,6 +97,35 @@ class _CloseBehaviorControlState extends State<CloseBehaviorControl> {
   }
 }
 
+/// 播放页封面样式：开 = 黑胶唱片旋转，关 = 当前方形封面。
+class VinylCoverSwitch extends StatefulWidget {
+  const VinylCoverSwitch({super.key});
+
+  @override
+  State<VinylCoverSwitch> createState() => _VinylCoverSwitchState();
+}
+
+class _VinylCoverSwitchState extends State<VinylCoverSwitch> {
+  final settings = AppSettings.instance;
+
+  @override
+  Widget build(BuildContext context) {
+    return SettingsTile(
+      description: "黑胶唱片模式",
+      action: Switch(
+        value: settings.vinylCoverMode,
+        onChanged: (value) async {
+          setState(() {
+            settings.vinylCoverMode = value;
+            AppSettings.vinylCoverModeNotifier.value = value;
+          });
+          await settings.saveSettings();
+        },
+      ),
+    );
+  }
+}
+
 class AudioLibraryEditor extends StatelessWidget {
   const AudioLibraryEditor({super.key});
 

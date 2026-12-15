@@ -3,6 +3,7 @@
 import 'dart:ui';
 
 import 'package:coriander_player/app_preference.dart';
+import 'package:coriander_player/app_settings.dart';
 import 'package:coriander_player/component/title_bar.dart';
 import 'package:coriander_player/utils.dart';
 import 'package:coriander_player/library/audio_library.dart';
@@ -594,9 +595,17 @@ class _NowPlayingInfo extends StatefulWidget {
   State<_NowPlayingInfo> createState() => __NowPlayingInfoState();
 }
 
-class __NowPlayingInfoState extends State<_NowPlayingInfo> {
+class __NowPlayingInfoState extends State<_NowPlayingInfo>
+    with SingleTickerProviderStateMixin {
   final playbackService = PlayService.instance.playbackService;
   Future<ImageProvider<Object>?>? nowPlayingCover;
+
+  /// 圆形封面旋转动画控制器，方形封面时不显示但保持匀速旋转。
+  late final AnimationController _coverRotationController =
+      AnimationController(
+    vsync: this,
+    duration: const Duration(seconds: 16),
+  )..repeat();
 
   void updateCover() {
     setState(() {
@@ -611,6 +620,130 @@ class __NowPlayingInfoState extends State<_NowPlayingInfo> {
     nowPlayingCover = playbackService.nowPlaying?.largeCover;
   }
 
+  static const loadingWidget = Center(
+    child: SizedBox(
+      width: 24,
+      height: 24,
+      child: CircularProgressIndicator(),
+    ),
+  );
+
+  /// 方形封面 / 黑胶唱片封面共用同一张图，切换只交给 AnimatedSwitcher 淡入淡出。
+  Widget _buildCover({
+    required bool vinyl,
+    required Widget placeholder,
+    required ColorScheme scheme,
+  }) {
+    Widget imageFor(ImageProvider<Object> provider, {double size = 400.0}) =>
+        Image(
+      image: provider,
+      width: size,
+      height: size,
+      fit: BoxFit.cover,
+      errorBuilder: (_, __, ___) => placeholder,
+    );
+
+    if (nowPlayingCover == null) return placeholder;
+
+    Widget vinylRecord(ImageProvider<Object> provider) {
+      return RotationTransition(
+        turns: _coverRotationController,
+        child: Container(
+          width: 400.0,
+          height: 400.0,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: const Color(0xFF0B0B0D),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withOpacity(0.38),
+                blurRadius: 24.0,
+                spreadRadius: 2.0,
+              ),
+            ],
+          ),
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              /// 黑胶外圈的纹路
+              for (final inset in const [10.0, 26.0, 44.0, 62.0, 80.0])
+                Positioned.fill(
+                  child: Padding(
+                    padding: EdgeInsets.all(inset),
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: Colors.white.withOpacity(0.07),
+                          width: 1.2,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+
+              /// 轻微反光，让黑胶有转动时的光泽
+              Positioned.fill(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: SweepGradient(
+                      colors: [
+                        Colors.white.withOpacity(0.0),
+                        Colors.white.withOpacity(0.09),
+                        Colors.white.withOpacity(0.0),
+                        Colors.white.withOpacity(0.05),
+                        Colors.white.withOpacity(0.0),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+
+              /// 圆心是歌曲封面
+              ClipOval(
+                child: SizedBox(
+                  width: 176.0,
+                  height: 176.0,
+                  child: imageFor(provider, size: 176.0),
+                ),
+              ),
+
+              /// 唱片中心轴孔
+              Container(
+                width: 18.0,
+                height: 18.0,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: scheme.surface,
+                  border: Border.all(
+                    color: Colors.white.withOpacity(0.65),
+                    width: 1.5,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return FutureBuilder<ImageProvider<Object>?>(
+      future: nowPlayingCover,
+      builder: (context, snapshot) => switch (snapshot.connectionState) {
+        ConnectionState.done => snapshot.data == null
+            ? placeholder
+            : vinyl
+                ? vinylRecord(snapshot.data!)
+                : ClipRRect(
+                    borderRadius: BorderRadius.circular(8.0),
+                    child: imageFor(snapshot.data!),
+                  ),
+        _ => loadingWidget,
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
@@ -621,14 +754,6 @@ class __NowPlayingInfoState extends State<_NowPlayingInfo> {
         Symbols.broken_image,
         size: 400.0,
         color: scheme.onSecondaryContainer,
-      ),
-    );
-
-    const loadingWidget = Center(
-      child: SizedBox(
-        width: 24,
-        height: 24,
-        child: CircularProgressIndicator(),
       ),
     );
 
@@ -659,29 +784,37 @@ class __NowPlayingInfoState extends State<_NowPlayingInfo> {
             Expanded(
               child: Center(
                 child: RepaintBoundary(
-                  child: nowPlayingCover == null
-                      ? placeholder
-                      : FutureBuilder(
-                          future: nowPlayingCover,
-                          builder: (context, snapshot) =>
-                              switch (snapshot.connectionState) {
-                            ConnectionState.done => snapshot.data == null
-                                ? placeholder
-                                : FittedBox(
-                                    child: ClipRRect(
-                                      borderRadius: BorderRadius.circular(8.0),
-                                      child: Image(
-                                        image: snapshot.data!,
-                                        width: 400.0,
-                                        height: 400.0,
-                                        errorBuilder: (_, __, ___) =>
-                                            placeholder,
-                                      ),
-                                    ),
-                                  ),
-                            _ => loadingWidget,
-                          },
+                  child: FittedBox(
+                    fit: BoxFit.contain,
+                    child: ValueListenableBuilder<bool>(
+                      valueListenable: AppSettings.vinylCoverModeNotifier,
+                      builder: (context, vinyl, _) => AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 800),
+                        transitionBuilder: (child, animation) {
+                          final curved = CurvedAnimation(
+                            parent: animation,
+                            curve: Curves.easeInOutCubic,
+                          );
+                          return FadeTransition(
+                            opacity: curved,
+                            child: ScaleTransition(
+                              scale: Tween<double>(begin: 0.94, end: 1.0)
+                                  .animate(curved),
+                              child: child,
+                            ),
+                          );
+                        },
+                        child: KeyedSubtree(
+                          key: ValueKey<bool>(vinyl),
+                          child: _buildCover(
+                            vinyl: vinyl,
+                            placeholder: placeholder,
+                            scheme: scheme,
+                          ),
                         ),
+                      ),
+                    ),
+                  ),
                 ),
               ),
             )
@@ -694,6 +827,7 @@ class __NowPlayingInfoState extends State<_NowPlayingInfo> {
   @override
   void dispose() {
     playbackService.removeListener(updateCover);
+    _coverRotationController.dispose();
     super.dispose();
   }
 }

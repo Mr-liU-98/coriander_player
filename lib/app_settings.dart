@@ -81,11 +81,17 @@ class AppSettings {
   /// 全局字体粗细（FontWeight.value），默认常规
   int fontWeightValue = FontWeight.normal.value;
 
+  /// 播放页封面：true = 黑胶唱片旋转，false = 当前方形封面
+  bool vinylCoverMode = false;
+
   late String artistSplitPattern = artistSeparator.join("|");
 
   static final AppSettings _instance = AppSettings._();
 
   static AppSettings get instance => _instance;
+
+  /// 播放页封面模式的全局通知器，设置页开关与播放页共用。
+  static final ValueNotifier<bool> vinylCoverModeNotifier = ValueNotifier(false);
 
   static ThemeMode getWindowsThemeMode() {
     final systemTheme = SystemTheme.getSystemTheme();
@@ -223,7 +229,15 @@ class AppSettings {
 
       final fw = settingsMap["FontWeight"];
       if (fw != null && fw is int) {
-        _instance.fontWeightValue = fw < 350 ? 300 : (fw < 650 ? 400 : 700);
+        // 字重现在是 100~900 每 100 一档的滑动值。
+        final weight = ((fw / 100).round() * 100).clamp(100, 900).toInt();
+        _instance.fontWeightValue = weight;
+      }
+
+      final vc = settingsMap["VinylCoverMode"];
+      if (vc != null) {
+        _instance.vinylCoverMode = vc;
+        vinylCoverModeNotifier.value = vc;
       }
     } catch (err, trace) {
       LOGGER.e(err, stackTrace: trace);
@@ -248,6 +262,7 @@ class AppSettings {
         "FontFamily": fontFamily,
         "FontPath": fontPath,
         "FontWeight": fontWeightValue,
+        "VinylCoverMode": vinylCoverMode,
       };
 
       // 只有在窗口不是最大化且不是全屏时才保存窗口尺寸
