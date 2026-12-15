@@ -4,6 +4,7 @@ import 'package:coriander_player/app_settings.dart';
 import 'package:coriander_player/component/close_window_dialog.dart';
 import 'package:coriander_player/component/horizontal_lyric_view.dart';
 import 'package:coriander_player/component/responsive_builder.dart';
+import 'package:coriander_player/tray_service.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_symbols_icons/symbols.dart';
@@ -316,8 +317,8 @@ class _WindowControllsState extends State<WindowControlls> with WindowListener {
           ),
         ),
         IconButton(
-          tooltip: "最小化",
-          onPressed: windowManager.minimize,
+          tooltip: "最小化到系统托盘",
+          onPressed: TrayService.instance.minimizeToTray,
           icon: const Icon(Symbols.remove),
         ),
         IconButton(

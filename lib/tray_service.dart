@@ -4,7 +4,7 @@ import 'package:tray_manager/tray_manager.dart';
 import 'package:window_manager/window_manager.dart';
 
 /// 系统托盘：最小化到托盘后从这里恢复窗口或退出播放器。
-class TrayService with TrayListener {
+class TrayService with TrayListener, WindowListener {
   TrayService._();
   static final TrayService instance = TrayService._();
 
@@ -26,6 +26,8 @@ class TrayService with TrayListener {
         ),
       );
       trayManager.addListener(this);
+      // 捕获系统级最小化（任务栏、Win+D 等），统一隐藏到托盘。
+      windowManager.addListener(this);
       _initialized = true;
     } catch (_) {
       // 托盘初始化失败不应影响播放器正常使用。
@@ -33,7 +35,17 @@ class TrayService with TrayListener {
   }
 
   Future<void> minimizeToTray() async {
+    // 系统最小化事件触发时窗口仍是 minimized 状态，先还原再隐藏，
+    // 这样从托盘恢复时 show() 才能正常显示窗口。
+    if (await windowManager.isMinimized()) {
+      await windowManager.restore();
+    }
     await windowManager.hide();
+  }
+
+  @override
+  void onWindowMinimize() {
+    minimizeToTray();
   }
 
   Future<void> showWindow() async {

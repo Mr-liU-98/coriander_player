@@ -3,6 +3,7 @@ import 'package:coriander_player/app_settings.dart';
 import 'package:coriander_player/component/build_index_state_view.dart';
 import 'package:coriander_player/component/close_window_dialog.dart';
 import 'package:coriander_player/library/audio_library.dart';
+import 'package:coriander_player/tray_service.dart';
 import 'package:coriander_player/app_paths.dart' as app_paths;
 import 'package:filepicker_windows/filepicker_windows.dart';
 import 'package:flutter/material.dart';
@@ -236,8 +237,8 @@ class __WindowControllsState extends State<_WindowControlls>
       spacing: 8.0,
       children: [
         IconButton(
-          tooltip: "最小化",
-          onPressed: windowManager.minimize,
+          tooltip: "最小化到系统托盘",
+          onPressed: TrayService.instance.minimizeToTray,
           icon: const Icon(Symbols.remove),
         ),
         FutureBuilder(
