@@ -61,18 +61,31 @@ fn _read_fonts_in_folder(path: &Path, result: &mut Vec<InstalledFont>) -> anyhow
                         continue;
                     }
                 };
+                let mut fallback_name: Option<String> = None;
+                let mut chinese_name: Option<String> = None;
                 for name in face.names() {
-                    if name.name_id == ttf_parser::name_id::FULL_NAME {
-                        let full_name = match name.to_string() {
-                            Some(value) => value,
-                            None => continue,
-                        };
-                        result.push(InstalledFont {
-                            path: entry.path().to_string_lossy().to_string(),
-                            full_name,
-                        });
+                    if name.name_id != ttf_parser::name_id::FULL_NAME {
+                        continue;
+                    }
+                    let full_name = match name.to_string() {
+                        Some(value) => value,
+                        None => continue,
+                    };
+                    if name.language()
+                        == ttf_parser::Language::Chinese_PeoplesRepublicOfChina
+                    {
+                        chinese_name = Some(full_name);
                         break;
                     }
+                    if fallback_name.is_none() {
+                        fallback_name = Some(full_name);
+                    }
+                }
+                if let Some(full_name) = chinese_name.or(fallback_name) {
+                    result.push(InstalledFont {
+                        path: entry.path().to_string_lossy().to_string(),
+                        full_name,
+                    });
                 }
             }
             _ => continue,

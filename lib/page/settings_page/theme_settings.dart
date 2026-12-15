@@ -211,11 +211,115 @@ class SelectFontCombobox extends StatelessWidget {
   }
 }
 
-/// 字体粗细选择：在“自定义字体”下调整全局字重
+/// 把常见英文字体名显示为中文，未收录的字体保留字体文件内的名称。
+/// Rust 侧会优先读取字体里的简体中文字体名，这里再补一层常用字体映射。
+String localizedFontName(String fontName) {
+  final name = fontName.trim().replaceAll(RegExp(r"\s+"), " ");
+  final lower = name.toLowerCase();
+
+  const exactNames = <String, String>{
+    "microsoft yahei": "微软雅黑",
+    "microsoft jhenghei": "微软正黑体",
+    "microsoft sans serif": "微软无衬线体",
+    "simsun": "宋体",
+    "nsimsun": "新宋体",
+    "simhei": "黑体",
+    "kaiti": "楷体",
+    "kaiti sc": "楷体",
+    "stkaiti": "华文楷体",
+    "fangsong": "仿宋",
+    "fangsong sc": "仿宋",
+    "dengxian": "等线",
+    "deng": "等线",
+    "noto sans cjk sc": "思源黑体",
+    "noto serif cjk sc": "思源宋体",
+    "source han sans sc": "思源黑体",
+    "source han sans cn": "思源黑体",
+    "source han serif sc": "思源宋体",
+    "source han serif cn": "思源宋体",
+    "sarasa gothic sc": "更纱黑体",
+    "harmonyos sans sc": "鸿蒙黑体",
+    "alibaba puhuiti": "阿里巴巴普惠体",
+    "smiley sans": "得意黑",
+    "lxgw wenkai": "霞鹜文楷",
+    "times new roman": "新罗马体",
+    "courier new": "新信使体",
+    "comic sans ms": "漫画体",
+    "georgia": "乔治亚体",
+    "verdana": "维达纳体",
+    "tahoma": "塔霍马体",
+    "calibri": "卡利布里体",
+    "cambria": "坎布里亚体",
+    "consolas": "康索拉斯等宽体",
+    "candara": "坎达拉体",
+    "segoe ui": "西格玛界面体",
+    "arial": "阿利亚无衬线体",
+    "arial narrow": "阿利亚窄体",
+    "symbol": "符号字体",
+    "wingdings": "装饰符号字体",
+  };
+  final exact = exactNames[lower];
+  if (exact != null) return exact;
+
+  const fontPrefixes = <String, String>{
+    "microsoft yahei ui": "微软雅黑界面",
+    "microsoft jhenghei ui": "微软正黑体界面",
+    "microsoft yahei": "微软雅黑",
+    "microsoft jhenghei": "微软正黑体",
+    "simsun-extb": "宋体扩展B",
+    "dengxian": "等线",
+    "noto sans cjk sc": "思源黑体",
+    "noto serif cjk sc": "思源宋体",
+    "source han sans sc": "思源黑体",
+    "source han serif sc": "思源宋体",
+    "sarasa gothic sc": "更纱黑体",
+    "smiley sans": "得意黑",
+    "lxgw wenkai": "霞鹜文楷",
+    "times new roman": "新罗马体",
+    "courier new": "新信使体",
+    "comic sans ms": "漫画体",
+    "segoe ui": "西格玛界面体",
+    "arial": "阿利亚无衬线体",
+  };
+
+  final prefixes = fontPrefixes.keys.toList()
+    ..sort((a, b) => b.length.compareTo(a.length));
+  for (final prefix in prefixes) {
+    if (!lower.startsWith(prefix)) continue;
+    final suffix = name.substring(prefix.length).trim();
+    if (suffix.isEmpty) return fontPrefixes[prefix]!;
+
+    const styles = <String, String>{
+      "thin": "纤细",
+      "extra light": "特细",
+      "light": "细体",
+      "regular": "常规",
+      "normal": "常规",
+      "medium": "中等",
+      "semibold": "半粗",
+      "semi bold": "半粗",
+      "bold": "粗体",
+      "extra bold": "特粗",
+      "black": "特黑",
+      "italic": "斜体",
+      "oblique": "倾斜",
+    };
+    final translatedStyles = suffix
+        .split(" ")
+        .map((part) => styles[part.toLowerCase()] ?? part)
+        .join(" ");
+    return "${fontPrefixes[prefix]} $translatedStyles";
+  }
+
+  return name;
+}
+
+/// 字体粗细选择：点击按钮后在屏幕中央弹出选项框，
+/// 弹窗样式与主题选择器 / 字体选择器保持一致。
 class FontWeightControl extends StatelessWidget {
   const FontWeightControl({super.key});
 
-  static const _weights = <FontWeight>[
+  static const weights = <FontWeight>[
     FontWeight.w100,
     FontWeight.w300,
     FontWeight.w400,
@@ -224,7 +328,7 @@ class FontWeightControl extends StatelessWidget {
     FontWeight.w900,
   ];
 
-  static String _label(FontWeight w) {
+  static String label(FontWeight w) {
     return switch (w.value) {
       100 => "极细",
       300 => "细",
@@ -239,27 +343,92 @@ class FontWeightControl extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Provider.of<ThemeProvider>(context);
-    final selected = _weights.contains(theme.fontWeight)
+    final selected = weights.contains(theme.fontWeight)
         ? theme.fontWeight
         : FontWeight.w400;
     return SettingsTile(
       description: "字体粗细",
-      /// 用 Material 3 的 DropdownMenu，配色/形状自动跟随当前主题，
-      /// 与设置页其他 FilledButton / SegmentedButton / Switch 保持一致。
-      action: SizedBox(
-        width: 112.0,
-        child: DropdownMenu<FontWeight>(
-          key: ValueKey(selected),
-          initialSelection: selected,
-          onSelected: (value) async {
-            if (value == null) return;
-            theme.changeFontWeight(value);
-            await AppSettings.instance.saveSettings();
-          },
-          dropdownMenuEntries: [
-            for (final w in _weights)
-              DropdownMenuEntry<FontWeight>(value: w, label: _label(w)),
-          ],
+      action: FilledButton.icon(
+        onPressed: () async {
+          final result = await showDialog<FontWeight>(
+            context: context,
+            builder: (context) => _FontWeightSelector(current: selected),
+          );
+          if (result == null) return;
+          theme.changeFontWeight(result);
+          await AppSettings.instance.saveSettings();
+        },
+        label: const Text("选择粗细"),
+        icon: const Icon(Symbols.format_bold),
+      ),
+    );
+  }
+}
+
+class _FontWeightSelector extends StatelessWidget {
+  const _FontWeightSelector({required this.current});
+  final FontWeight current;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Dialog(
+      insetPadding: EdgeInsets.zero,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12.0),
+      ),
+      child: SizedBox(
+        width: 320.0,
+        child: Padding(
+          padding: const EdgeInsets.all(16.0),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(bottom: 16.0),
+                child: Text(
+                  "字体粗细",
+                  style: TextStyle(
+                    color: scheme.onSurface,
+                    fontSize: 18.0,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+              for (final weight in FontWeightControl.weights)
+                ListTile(
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8.0),
+                  ),
+                  selected: weight.value == current.value,
+                  selectedTileColor: scheme.secondaryContainer,
+                  leading: Radio<FontWeight>(
+                    value: weight,
+                    groupValue: current,
+                    onChanged: (_) => Navigator.pop(context, weight),
+                  ),
+                  title: Text(
+                    FontWeightControl.label(weight),
+                    style: TextStyle(
+                      color: scheme.onSurface,
+                      fontWeight: weight,
+                    ),
+                  ),
+                  onTap: () => Navigator.pop(context, weight),
+                ),
+              const SizedBox(height: 16.0),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(context),
+                    child: const Text("取消"),
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -299,19 +468,31 @@ class _FontSelector extends StatelessWidget {
                   ),
                 ),
               ),
-              Text("当前字体：${theme.fontFamily ?? "默认"}"),
+              Text(
+                "当前字体：${theme.fontFamily == null ? "默认" : localizedFontName(theme.fontFamily!)}",
+              ),
               const SizedBox(height: 8.0),
               Expanded(
                 child: Material(
                   type: MaterialType.transparency,
                   child: ListView.builder(
                     itemCount: installedFont.length,
-                    itemExtent: 48,
+                    itemExtent: 64,
                     itemBuilder: (context, i) => ListTile(
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(8.0),
                       ),
-                      title: Text(installedFont[i].fullName),
+                      title: Text(localizedFontName(installedFont[i].fullName)),
+                      subtitle: installedFont[i].fullName !=
+                              localizedFontName(installedFont[i].fullName)
+                          ? Text(
+                              installedFont[i].fullName,
+                              style: TextStyle(
+                                color: scheme.onSurfaceVariant,
+                                fontSize: 12.0,
+                              ),
+                            )
+                          : null,
                       onTap: () => Navigator.pop(context, installedFont[i]),
                     ),
                   ),
