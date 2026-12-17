@@ -121,7 +121,8 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
       valueListenable: LYRIC_DISPLAY_MODE,
       builder: (context, displayMode, _) {
         return Scaffold(
-          backgroundColor: Colors.transparent,
+          // 不透明底色：光晕边缘半透明处不透出窗口后面的内容，同时保持整窗一体。
+          backgroundColor: scheme.secondaryContainer,
           body: Stack(
             fit: StackFit.expand,
             alignment: AlignmentDirectional.center,
