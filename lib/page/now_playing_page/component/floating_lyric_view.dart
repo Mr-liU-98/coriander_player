@@ -1,16 +1,17 @@
 import 'dart:async';
 import 'dart:math';
-import 'dart:ui';
 
+import 'package:coriander_player/lyric/lrc.dart';
 import 'package:coriander_player/lyric/lyric.dart';
-import 'package:coriander_player/page/now_playing_page/component/lyric_view_controls.dart';
-import 'package:coriander_player/page/now_playing_page/component/lyric_view_tile.dart';
 import 'package:coriander_player/play_service/play_service.dart';
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
 
-/// 悬浮歌词：隐藏封面后，只在播放区中央显示一块半透明歌词卡片。
-/// 复用原版 LyricViewTile，因此对齐方式、字体大小、翻译和逐字高亮都保持一致。
+/// 悬浮歌词：隐藏封面后，播放区只显示随音乐节拍跳动的动态歌词图形。
+///
+/// 当前歌词行以大字号居中显示，每个字根据 [PlaybackService.beatStream]
+/// 的节拍能量做缩放与上下弹跳；逐字歌词沿用原版的逐字渐变高亮逻辑。
+/// 上一行 / 下一行以较弱的存在感显示在上下方，提供上下文。
+/// 背景完全透明，适配全屏与窗口化两种布局。
 class FloatingLyricView extends StatefulWidget {
   const FloatingLyricView({super.key});
 
@@ -21,7 +22,6 @@ class FloatingLyricView extends StatefulWidget {
 class _FloatingLyricViewState extends State<FloatingLyricView> {
   final playbackService = PlayService.instance.playbackService;
   final lyricService = PlayService.instance.lyricService;
-  final lyricViewController = LyricViewController();
 
   StreamSubscription<int>? _lineSubscription;
   int _lineIndex = 0;
@@ -49,135 +49,347 @@ class _FloatingLyricViewState extends State<FloatingLyricView> {
   }
 
   @override
+  void dispose() {
+    _lineSubscription?.cancel();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final screenWidth = MediaQuery.sizeOf(context).width;
-    final wide = screenWidth > 928;
-    final maxCardWidth = wide ? 760.0 : 360.0;
-    final nowPlaying = playbackService.nowPlaying;
+    final width = MediaQuery.sizeOf(context).width;
+    final height = MediaQuery.sizeOf(context).height;
+    final wide = width > 928;
 
-    return ChangeNotifierProvider.value(
-      value: lyricViewController,
-      child: ListenableBuilder(
-        listenable: lyricService,
-        builder: (context, _) => FutureBuilder<Lyric?>(
-          future: lyricService.currLyricFuture,
-          builder: (context, snapshot) {
-            final lyric = snapshot.data;
-            final hasLine = lyric != null && lyric.lines.isNotEmpty;
-            final index = hasLine
-                ? min(max(_lineIndex, 0), lyric!.lines.length - 1)
-                : 0;
-            final line = hasLine ? lyric!.lines[index] : null;
+    // 字号随可用空间伸缩：全屏更大，小窗口自动收敛，避免溢出。
+    final baseFontSize = (min(width * (wide ? 0.055 : 0.10),
+            height * (wide ? 0.13 : 0.11)))
+        .clamp(26.0, 96.0)
+        .toDouble();
+    final contextFontSize = baseFontSize * 0.54;
+    final translationFontSize = baseFontSize * 0.34;
 
+    return ListenableBuilder(
+      listenable: lyricService,
+      builder: (context, _) => FutureBuilder<Lyric?>(
+        future: lyricService.currLyricFuture,
+        builder: (context, snapshot) {
+          final lyric = snapshot.data;
+          final hasLine = lyric != null && lyric.lines.isNotEmpty;
+          if (!hasLine) {
             return Center(
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 220),
-                curve: Curves.easeOutCubic,
-                constraints: BoxConstraints(maxWidth: maxCardWidth),
-                padding: EdgeInsets.symmetric(
-                  horizontal: wide ? 28.0 : 18.0,
-                  vertical: wide ? 24.0 : 18.0,
-                ),
-                decoration: BoxDecoration(
-                  color: scheme.surface.withOpacity(0.42),
-                  borderRadius: BorderRadius.circular(24.0),
-                  border: Border.all(
-                    color: scheme.outlineVariant.withOpacity(0.32),
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withOpacity(0.14),
-                      blurRadius: 28.0,
-                      spreadRadius: 1.0,
-                    ),
-                  ],
-                ),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(24.0),
-                  child: BackdropFilter(
-                    filter: ImageFilter.blur(sigmaX: 18.0, sigmaY: 18.0),
-                    child: SizedBox(
-                      width: double.maxFinite,
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          if (nowPlaying != null) ...[
-                            Text(
-                              nowPlaying.title,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: scheme.onSurface,
-                                fontSize: wide ? 16.0 : 14.0,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                            const SizedBox(height: 4.0),
-                            Text(
-                              "${nowPlaying.artist} - ${nowPlaying.album}",
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: scheme.onSurfaceVariant,
-                                fontSize: wide ? 13.0 : 12.0,
-                              ),
-                            ),
-                            const SizedBox(height: 14.0),
-                          ],
-                          AnimatedSwitcher(
-                            duration: const Duration(milliseconds: 420),
-                            switchInCurve: Curves.easeOutCubic,
-                            switchOutCurve: Curves.easeInCubic,
-                            transitionBuilder: (child, animation) =>
-                                FadeTransition(
-                              opacity: animation,
-                              child: SlideTransition(
-                                position:
-                                    Tween<Offset>(
-                                      begin: const Offset(0.0, 0.08),
-                                      end: Offset.zero,
-                                    ).animate(animation),
-                                child: child,
-                              ),
-                            ),
-                            child: KeyedSubtree(
-                              key: ValueKey<int>(index),
-                              child: line == null
-                                  ? Text(
-                                      "无歌词",
-                                      style: TextStyle(
-                                        color: scheme.onSurfaceVariant,
-                                        fontSize: wide ? 22.0 : 18.0,
-                                      ),
-                                    )
-                                  : LyricViewTile(
-                                      line: line,
-                                      opacity: 1.0,
-                                      onTap: () => playbackService.seek(
-                                        line.start.inMilliseconds / 1000,
-                                      ),
-                                    ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
+              child: Text(
+                "无歌词",
+                style: TextStyle(
+                  color: scheme.onSurface.withOpacity(0.5),
+                  fontSize: baseFontSize * 0.5,
                 ),
               ),
             );
-          },
+          }
+
+          final total = lyric!.lines.length;
+          final index = min(max(_lineIndex, 0), total - 1);
+          final prevLine = index > 0 ? lyric.lines[index - 1] : null;
+          final currLine = lyric.lines[index];
+          final nextLine = index + 1 < total ? lyric.lines[index + 1] : null;
+
+          return LayoutBuilder(
+            builder: (context, constraints) => Center(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: constraints.maxWidth * 0.92),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    // 上一句（弱化）
+                    if (prevLine != null)
+                      _BeatStaticLine(
+                        line: prevLine,
+                        fontSize: contextFontSize,
+                        color: scheme.onSurface.withOpacity(0.26),
+                        beatStream: playbackService.beatStream,
+                        amplitude: 0.02,
+                      ),
+                    const SizedBox(height: 12.0),
+
+                    // 当前句：大字 + 逐字节拍跳动
+                    _BeatCurrentLine(
+                      line: currLine,
+                      fontSize: baseFontSize,
+                      translationFontSize: translationFontSize,
+                      scheme: scheme,
+                      beatStream: playbackService.beatStream,
+                      positionStream: playbackService.positionStream,
+                      initialPosition: playbackService.position,
+                      onTap: () => playbackService.seek(
+                        currLine.start.inMilliseconds / 1000,
+                      ),
+                    ),
+                    const SizedBox(height: 12.0),
+
+                    // 下一句（弱化）
+                    if (nextLine != null)
+                      _BeatStaticLine(
+                        line: nextLine,
+                        fontSize: contextFontSize,
+                        color: scheme.onSurface.withOpacity(0.26),
+                        beatStream: playbackService.beatStream,
+                        amplitude: 0.02,
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// 当前歌词行：每个字随节拍缩放弹跳，逐字歌词按播放进度渐变高亮。
+class _BeatCurrentLine extends StatelessWidget {
+  const _BeatCurrentLine({
+    required this.line,
+    required this.fontSize,
+    required this.translationFontSize,
+    required this.scheme,
+    required this.beatStream,
+    required this.positionStream,
+    required this.initialPosition,
+    required this.onTap,
+  });
+
+  final LyricLine line;
+  final double fontSize;
+  final double translationFontSize;
+  final ColorScheme scheme;
+  final Stream<double> beatStream;
+  final Stream<double> positionStream;
+  final double initialPosition;
+  final VoidCallback onTap;
+
+  String get _content {
+    if (line is SyncLyricLine) return (line as SyncLyricLine).content;
+    if (line is LrcLine) return (line as LrcLine).content.split("┃").first;
+    return "";
+  }
+
+  String? get _translation {
+    if (line is SyncLyricLine) return (line as SyncLyricLine).translation;
+    if (line is LrcLine) {
+      final parts = (line as LrcLine).content.split("┃");
+      if (parts.length > 1) return parts.sublist(1).join("┃");
+    }
+    return null;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return StreamBuilder<double>(
+      stream: beatStream,
+      initialData: 0.0,
+      builder: (context, beatSnapshot) {
+        final beat = beatSnapshot.data ?? 0.0;
+
+        return InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(12.0),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6.0),
+            child: Column(
+              children: [
+                if (line is SyncLyricLine)
+                  _pulsingSyncWords(beat)
+                else
+                  _pulsingPlainText(_content, beat),
+                if (_translation != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 10.0),
+                    child: Text(
+                      _translation!,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: scheme.onSurface.withOpacity(0.62),
+                        fontSize: translationFontSize,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  /// 逐字歌词：每个字按节拍弹跳，并按播放进度做渐变高亮。
+  Widget _pulsingSyncWords(double beat) {
+    final sync = line as SyncLyricLine;
+    if (sync.words.isEmpty) {
+      return _pulsingPlainText(sync.content, beat);
+    }
+
+    return StreamBuilder<double>(
+      stream: positionStream,
+      initialData: initialPosition,
+      builder: (context, posSnapshot) {
+        final posInMs = (posSnapshot.data ?? 0) * 1000;
+        final spans = <Widget>[];
+
+        for (var i = 0; i < sync.words.length; i++) {
+          final word = sync.words[i];
+          // 该字的演唱进度（0~1）
+          final since = posInMs - word.start.inMilliseconds;
+          final progress = since <= 0
+              ? 0.0
+              : min(since / max(word.length.inMilliseconds, 1), 1.0);
+
+          // 每个字相位错开，形成波浪式跳动
+          final phase = i * 0.55;
+          final wordBeat = beat * (0.72 + 0.28 * sin(beat * 5 + phase));
+          final scale = 1.0 + wordBeat * 0.34;
+          final lift = wordBeat * fontSize * 0.10;
+
+          final sung = progress >= 1.0;
+          final partial = progress > 0.0 && progress < 1.0;
+
+          spans.add(
+            Transform.translate(
+              offset: Offset(0, -lift),
+              child: Transform.scale(
+                scale: scale,
+                alignment: Alignment.center,
+                child: partial
+                    ? ShaderMask(
+                        blendMode: BlendMode.dstIn,
+                        shaderCallback: (bounds) => LinearGradient(
+                          colors: [
+                            scheme.primary,
+                            scheme.primary,
+                            scheme.primary.withOpacity(0.35),
+                            scheme.primary.withOpacity(0.35),
+                          ],
+                          stops: [0, progress, progress, 1],
+                        ).createShader(bounds),
+                        child: Text(
+                          word.content,
+                          style: TextStyle(
+                            color: scheme.primary,
+                            fontSize: fontSize,
+                            fontWeight: FontWeight.bold,
+                            height: 1.25,
+                          ),
+                        ),
+                      )
+                    : Text(
+                        word.content,
+                        style: TextStyle(
+                          color: sung
+                              ? scheme.primary
+                              : scheme.onSurface.withOpacity(0.42),
+                          fontSize: fontSize,
+                          fontWeight: FontWeight.bold,
+                          height: 1.25,
+                          shadows: sung
+                              ? [
+                                  Shadow(
+                                    color: scheme.primary
+                                        .withOpacity(0.15 + wordBeat * 0.5),
+                                    blurRadius: 8.0 + wordBeat * 20.0,
+                                  ),
+                                ]
+                              : null,
+                        ),
+                      ),
+              ),
+            ),
+          );
+        }
+
+        return Wrap(
+          alignment: WrapAlignment.center,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          runSpacing: 2.0,
+          children: spans,
+        );
+      },
+    );
+  }
+
+  /// 非逐字歌词：整行随节拍缩放，已唱部分保持高亮。
+  Widget _pulsingPlainText(String content, double beat) {
+    final scale = 1.0 + beat * 0.28;
+    return Transform.scale(
+      scale: scale,
+      alignment: Alignment.center,
+      child: Text(
+        content.isEmpty ? "♪" : content,
+        textAlign: TextAlign.center,
+        style: TextStyle(
+          color: scheme.primary,
+          fontSize: fontSize,
+          fontWeight: FontWeight.bold,
+          height: 1.25,
+          shadows: [
+            Shadow(
+              color: scheme.primary.withOpacity(0.15 + beat * 0.5),
+              blurRadius: 8.0 + beat * 20.0,
+            ),
+          ],
         ),
       ),
     );
   }
+}
+
+/// 上下文歌词行（上一句 / 下一句）：整体轻微随节拍呼吸。
+class _BeatStaticLine extends StatelessWidget {
+  const _BeatStaticLine({
+    required this.line,
+    required this.fontSize,
+    required this.color,
+    required this.beatStream,
+    required this.amplitude,
+  });
+
+  final LyricLine line;
+  final double fontSize;
+  final Color color;
+  final Stream<double> beatStream;
+  final double amplitude;
+
+  String get _content {
+    if (line is SyncLyricLine) return (line as SyncLyricLine).content;
+    if (line is LrcLine) return (line as LrcLine).content.split("┃").first;
+    return "";
+  }
 
   @override
-  void dispose() {
-    _lineSubscription?.cancel();
-    lyricViewController.dispose();
-    super.dispose();
+  Widget build(BuildContext context) {
+    return StreamBuilder<double>(
+      stream: beatStream,
+      initialData: 0.0,
+      builder: (context, snapshot) {
+        final beat = snapshot.data ?? 0.0;
+        final scale = 1.0 + beat * amplitude;
+        return Transform.scale(
+          scale: scale,
+          alignment: Alignment.center,
+          child: Text(
+            _content,
+            textAlign: TextAlign.center,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: color,
+              fontSize: fontSize,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+        );
+      },
+    );
   }
 }

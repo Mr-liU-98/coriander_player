@@ -64,6 +64,9 @@ const int BASS_ATTRIB_VOL = 2;
 
 const int BASS_ATTRIB_VOLDSP = 19;
 
+/// 读取 256 点 FFT（返回 128 个 float 幅值，范围 0~1）。
+const int BASS_DATA_FFT256 = 0x80000000;
+
 const int BASS_DEVICE_REINIT = 128;
 
 const int BASS_ERROR_DEVICE = 23;
@@ -413,4 +416,20 @@ class Bass {
           'BASS_ChannelBytes2Seconds');
   late final _BASS_ChannelBytes2Seconds =
       _BASS_ChannelBytes2SecondsPtr.asFunction<double Function(int, int)>();
+
+  /// 读取通道数据。配合 [BASS_DATA_FFT256] 取频谱：返回写入的字节数。
+  int BASS_ChannelGetData(
+    int handle,
+    ffi.Pointer<ffi.Void> buffer,
+    int length,
+  ) {
+    return _BASS_ChannelGetData(handle, buffer, length);
+  }
+
+  late final _BASS_ChannelGetDataPtr = _lookup<
+      ffi.NativeFunction<
+          DWORD Function(DWORD, ffi.Pointer<ffi.Void>, DWORD)>>(
+      'BASS_ChannelGetData');
+  late final _BASS_ChannelGetData = _BASS_ChannelGetDataPtr.asFunction<
+      int Function(int, ffi.Pointer<ffi.Void>, int)>();
 }

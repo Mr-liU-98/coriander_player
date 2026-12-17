@@ -45,7 +45,7 @@ final NOW_PLAYING_VIEW_MODE = ValueNotifier(
   AppPreference.instance.nowPlayingPagePref.nowPlayingViewMode,
 );
 
-/// 歌词展示样式：经典（原版歌词列表） / 悬浮（半透明歌词卡片）。
+/// 歌词展示样式：经典（原版歌词列表） / 悬浮（随节拍跳动的动态歌词）。
 enum LyricDisplayMode {
   classic,
   floating;

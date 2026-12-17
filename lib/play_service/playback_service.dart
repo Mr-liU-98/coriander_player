@@ -113,6 +113,9 @@ class PlaybackService extends ChangeNotifier {
 
   Stream<double> get positionStream => _player.positionStream;
 
+  /// 歌词随音乐节拍跳动的能量流（0~1）。
+  Stream<double> get beatStream => _player.beatStream;
+
   Stream<PlayerState> get playerStateStream => _player.playerStateStream;
 
   /// 1. 更新 [_playlistIndex] 为 [audioIndex]

@@ -2,6 +2,7 @@
 
 import 'dart:async';
 import 'dart:io';
+import 'dart:math';
 import 'package:coriander_player/app_preference.dart';
 import 'package:coriander_player/src/bass/bass_wasapi.dart' as BASS;
 import 'package:coriander_player/utils.dart';
@@ -81,6 +82,56 @@ class BassPlayer {
   final _positionStreamController = StreamController<double>.broadcast();
   final _playerStateStreamController =
       StreamController<PlayerState>.broadcast();
+
+  /// 歌词随节拍跳动用的能量流（0~1，已做平滑），约 30fps。
+  final _beatStreamController = StreamController<double>.broadcast();
+  Stream<double> get beatStream => _beatStreamController.stream;
+
+  /// FFT256 返回 128 个 float，复用一块缓冲区避免每帧分配。
+  late final ffi.Pointer<ffi.Float> _fftBuffer = ffi.malloc.allocate<ffi.Float>(128);
+  double _smoothBeat = 0.0;
+
+  /// 从当前播放位置计算节拍能量。
+  /// 普通模式读取真实 FFT 的低频段；独占模式解码通道不宜读数据，
+  /// 用基于时间的伪节拍兜底，保证歌词仍有律动。
+  double _computeBeat() {
+    if (_fstream == null || playerState != PlayerState.playing) {
+      // 暂停时平滑回落，避免歌词缩放突然跳变。
+      _smoothBeat *= 0.7;
+      return _smoothBeat;
+    }
+
+    double raw = 0.0;
+    if (!wasapiExclusive) {
+      final written = _bass.BASS_ChannelGetData(
+        _fstream!,
+        _fftBuffer.cast<ffi.Void>(),
+        BASS.BASS_DATA_FFT256,
+      );
+      if (written > 0) {
+        // 低频 bin（跳过直流 bin 0）更能反映鼓点节拍。
+        double sum = 0.0;
+        for (var i = 1; i <= 12; i++) {
+          sum += _fftBuffer[i];
+        }
+        raw = (sum / 12 * 3.2).clamp(0.0, 1.0).toDouble();
+      }
+    }
+
+    if (raw <= 0.0) {
+      // 独占模式 / FFT 无数据：约 2Hz 的伪节拍，带二次谐波更有起伏。
+      final t = position;
+      final pulse = (sin(t * 2 * pi * 2.0) * 0.5 + 0.5);
+      raw = (pulse * pulse * 0.75 + sin(t * 2 * pi * 4.0) * 0.05)
+          .clamp(0.0, 1.0)
+          .toDouble();
+    }
+
+    // 快起慢落：鼓点来时迅速跟上，过后缓慢回落，视觉更像律动而非抖动。
+    final factor = raw > _smoothBeat ? 0.55 : 0.12;
+    _smoothBeat += (raw - _smoothBeat) * factor;
+    return _smoothBeat;
+  }
 
   /// audio's length in seconds
   double get length => _fstream == null
@@ -268,6 +319,7 @@ class BassPlayer {
       const Duration(milliseconds: 33),
       (timer) {
         _positionStreamController.add(position);
+        _beatStreamController.add(_computeBeat());
 
         /// check if the channel has completed
         if (playerState == PlayerState.stopped) {
@@ -729,5 +781,7 @@ class BassPlayer {
     _positionUpdater?.cancel();
     _playerStateStreamController.close();
     _positionStreamController.close();
+    _beatStreamController.close();
+    ffi.malloc.free(_fftBuffer);
   }
 }
