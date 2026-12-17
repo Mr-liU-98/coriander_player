@@ -5,9 +5,6 @@ import 'package:coriander_player/lyric/lrc.dart';
 import 'package:coriander_player/lyric/lyric.dart';
 import 'package:coriander_player/play_service/play_service.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_animate/flutter_animate.dart';
-// flutter_lyric 也导出 LyricLine/LyricWord，与本项目 lyric.dart 同名，加前缀避免冲突。
-import 'package:flutter_lyric/flutter_lyric.dart' as fl;
 import 'package:flying_characters/flying_characters.dart';
 
 /// 当前播放到的歌词行内容（去掉翻译分隔部分）。
@@ -98,7 +95,7 @@ abstract class _BaseFloatingLyricViewState<T extends StatefulWidget>
   }
 }
 
-/// 悬浮歌词方案一：flying_characters —— 逐句歌词从随机方向飞入。
+/// 随机飞字：flying_characters —— 逐句歌词从随机方向飞入。
 class FlyingCharactersLyricView extends StatefulWidget {
   const FlyingCharactersLyricView({super.key});
 
@@ -135,126 +132,6 @@ class _FlyingCharactersLyricViewState
           Shadow(color: scheme.primary.withOpacity(0.45), blurRadius: 18),
         ],
       ),
-    );
-  }
-}
-
-/// 悬浮歌词方案二：flutter_animate —— 歌词如烟上升、渐隐飘散。
-/// 使用成熟动画库的 fade/blur/move/scale 效果组合，不手写逐帧动画。
-class SmokeLyricView extends StatefulWidget {
-  const SmokeLyricView({super.key});
-
-  @override
-  State<SmokeLyricView> createState() => _SmokeLyricViewState();
-}
-
-class _SmokeLyricViewState extends _BaseFloatingLyricViewState<SmokeLyricView> {
-  @override
-  Widget buildLine(BuildContext context, String text, int index, double fontSize) {
-    final scheme = Theme.of(context).colorScheme;
-    return Text(
-      text,
-      textAlign: TextAlign.center,
-      maxLines: 3,
-      overflow: TextOverflow.ellipsis,
-      style: TextStyle(
-        color: scheme.primary,
-        fontSize: fontSize,
-        fontWeight: FontWeight.bold,
-        height: 1.25,
-        shadows: [
-          Shadow(color: scheme.primary.withOpacity(0.4), blurRadius: 16),
-        ],
-      ),
-    )
-        .animate()
-        .fadeIn(duration: 700.ms, curve: Curves.easeOut)
-        .scale(
-          begin: const Offset(0.92, 0.92),
-          end: Offset.zero,
-          duration: 900.ms,
-        )
-        .then()
-        .fadeOut(duration: 1400.ms, curve: Curves.easeIn)
-        .moveY(begin: 0.0, end: -80.0, duration: 1400.ms, curve: Curves.easeIn)
-        .blurXY(end: 8.0, duration: 1400.ms);
-  }
-}
-
-/// 悬浮歌词方案三：flutter_lyric 的 Apple Music 预设 —— 成熟稳定的滚动歌词视图。
-class AppleMusicLyricView extends StatefulWidget {
-  const AppleMusicLyricView({super.key});
-
-  @override
-  State<AppleMusicLyricView> createState() => _AppleMusicLyricViewState();
-}
-
-class _AppleMusicLyricViewState extends State<AppleMusicLyricView> {
-  final lyricService = PlayService.instance.lyricService;
-  final playbackService = PlayService.instance.playbackService;
-  late final fl.LyricController _controller;
-  StreamSubscription<double>? _positionSubscription;
-  String _loadedSignature = "";
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = fl.LyricController();
-    _positionSubscription = playbackService.positionStream.listen((pos) {
-      _controller.setPosition(Duration(milliseconds: (pos * 1000).toInt()));
-    });
-    lyricService.addListener(_onLyricChanged);
-    _loadLyric();
-  }
-
-  /// 把本项目歌词结构转成 flutter_lyric 可解析的 LRC 文本。
-  String _toLrc(Lyric lyric) {
-    final buffer = StringBuffer();
-    for (final line in lyric.lines) {
-      final ms = line.start.inMilliseconds;
-      final mm = (ms ~/ 60000).toString().padLeft(2, "0");
-      final ss = ((ms ~/ 1000) % 60).toString().padLeft(2, "0");
-      final cs = ((ms % 1000) ~/ 10).toString().padLeft(2, "0");
-      final content = _lineContent(line).replaceAll("\n", " ");
-      if (content.isEmpty) continue;
-      buffer.writeln("[$mm:$ss.$cs]$content");
-    }
-    return buffer.toString();
-  }
-
-  void _onLyricChanged() => _loadLyric();
-
-  void _loadLyric() {
-    lyricService.currLyricFuture.then((lyric) {
-      if (!mounted) return;
-      final signature = lyric == null
-          ? ""
-          : lyric.lines.map((e) => e.start.inMilliseconds).join(",");
-      if (signature == _loadedSignature) return;
-      _loadedSignature = signature;
-      if (lyric == null) {
-        _controller.clear();
-        return;
-      }
-      _controller.load(_toLrc(lyric));
-      _controller.setPosition(
-        Duration(milliseconds: (playbackService.position * 1000).toInt()),
-      );
-    });
-  }
-
-  @override
-  void dispose() {
-    _positionSubscription?.cancel();
-    lyricService.removeListener(_onLyricChanged);
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox.expand(
-      child: fl.LyricView(controller: _controller, preset: fl.LyricPresets.appleMusic),
     );
   }
 }

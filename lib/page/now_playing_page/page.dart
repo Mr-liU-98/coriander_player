@@ -1,8 +1,8 @@
 // ignore_for_file: camel_case_types
 
 import 'dart:async';
-import 'dart:ui';
 
+import 'package:ambient_backdrop_glow/ambient_backdrop_glow.dart';
 import 'package:coriander_player/app_preference.dart';
 import 'package:coriander_player/app_settings.dart';
 import 'package:coriander_player/component/title_bar.dart';
@@ -45,16 +45,16 @@ final NOW_PLAYING_VIEW_MODE = ValueNotifier(
   AppPreference.instance.nowPlayingPagePref.nowPlayingViewMode,
 );
 
-/// 歌词展示样式：经典（原版歌词列表） / 三种悬浮动态歌词。
+/// 歌词展示样式：经典（原版歌词列表） / 随机飞字。
 enum LyricDisplayMode {
   classic,
-  flying,
-  smoke,
-  appleMusic;
+  flying;
 
   static LyricDisplayMode? fromString(String value) {
-    // 兼容旧版本持久化的 floating（原随机飘字模式）。
-    if (value == "floating") return LyricDisplayMode.flying;
+    // 兼容旧版本持久化的 floating / smoke / appleMusic：统一回落到随机飞字。
+    if (value == "floating" || value == "smoke" || value == "appleMusic") {
+      return LyricDisplayMode.flying;
+    }
     for (final mode in LyricDisplayMode.values) {
       if (mode.name == value) return mode;
     }
@@ -64,8 +64,6 @@ enum LyricDisplayMode {
   String get label => switch (this) {
         LyricDisplayMode.classic => "经典",
         LyricDisplayMode.flying => "随机飞字",
-        LyricDisplayMode.smoke => "烟雾飘散",
-        LyricDisplayMode.appleMusic => "Apple Music",
       };
 }
 
@@ -73,8 +71,6 @@ enum LyricDisplayMode {
 Widget floatingLyricViewFor(LyricDisplayMode mode) => switch (mode) {
       LyricDisplayMode.classic => const SizedBox.shrink(),
       LyricDisplayMode.flying => const FlyingCharactersLyricView(),
-      LyricDisplayMode.smoke => const SmokeLyricView(),
-      LyricDisplayMode.appleMusic => const AppleMusicLyricView(),
     };
 
 final LYRIC_DISPLAY_MODE = ValueNotifier(
@@ -124,8 +120,6 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
     return ValueListenableBuilder<LyricDisplayMode>(
       valueListenable: LYRIC_DISPLAY_MODE,
       builder: (context, displayMode, _) {
-        final floating = displayMode != LyricDisplayMode.classic;
-
         return Scaffold(
           appBar: const PreferredSize(
             preferredSize: Size.fromHeight(56.0),
@@ -145,22 +139,28 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
             fit: StackFit.expand,
             alignment: AlignmentDirectional.center,
             children: [
-              // 悬浮歌词模式下连模糊封面背景也隐藏，播放区只保留歌词卡片。
-              if (!floating && nowPlayingCover != null) ...[
-                Image(
-                  image: nowPlayingCover!,
-                  fit: BoxFit.cover,
-                  errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+              // 动态光晕背景：从当前封面提取颜色，经典/悬浮模式共用。
+              // 使用 ambient_backdrop_glow 现成实现，无需自写逐帧动画。
+              AmbientBackdropGlow(
+                image: nowPlayingCover,
+                colors: nowPlayingCover == null
+                    ? [scheme.primary, scheme.secondary, scheme.tertiary]
+                    : null,
+                mode: AmbientGlowMode.mesh,
+                style: AmbientGlowStyle(
+                  blurSigma: 60.0,
+                  intensity: brightness == Brightness.dark ? 0.85 : 0.45,
+                  spread: 1.15,
+                  speed: 1.0,
+                  enablePulse: true,
                 ),
-                switch (brightness) {
-                  Brightness.dark => const ColoredBox(color: Colors.black45),
-                  Brightness.light => const ColoredBox(color: Colors.white54),
-                },
-                BackdropFilter(
-                  filter: ImageFilter.blur(sigmaX: 250, sigmaY: 250),
-                  child: const ColoredBox(color: Colors.transparent),
+                crossFadeDuration: const Duration(milliseconds: 900),
+                overlay: ColoredBox(
+                  color: brightness == Brightness.dark
+                      ? Colors.black26
+                      : Colors.white.withOpacity(0.35),
                 ),
-              ],
+              ),
               ChangeNotifierProvider.value(
                 value: PlayService.instance.playbackService,
                 builder: (context, _) {
@@ -386,8 +386,8 @@ class _LyricStyleSwitch extends StatelessWidget {
         onPressed: () => _pickStyle(context),
         icon: SvgPicture.asset(
           "assets/lyric_style.svg",
-          width: 24.0,
-          height: 24.0,
+          width: 16.0,
+          height: 16.0,
           colorFilter: ColorFilter.mode(
             scheme.onSecondaryContainer,
             BlendMode.srcIn,

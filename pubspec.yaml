@@ -28,8 +28,7 @@ dependencies:
   flutter_svg: 2.1.0
   flex_color_picker: ^3.5.0
   flying_characters: ^1.0.4
-  flutter_animate: ^4.5.2
-  flutter_lyric: ^4.1.0
+  ambient_backdrop_glow: ^1.2.1
   filepicker_windows: ^2.1.4
   desktop_lyric:
     git:
