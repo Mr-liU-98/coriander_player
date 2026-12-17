@@ -6,74 +6,86 @@ class _NowPlayingPage_Large extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     const spacer = SizedBox(width: 8.0);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(32.0, 8.0, 32.0, 32.0),
-      child: Column(
-        children: [
-          Expanded(
-            child: Row(
-              children: [
-                const Expanded(child: _NowPlayingInfo()),
-                Expanded(
-                  child: ValueListenableBuilder(
-                    valueListenable: NOW_PLAYING_VIEW_MODE,
-                    builder: (context, value, _) => AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 150),
-                      child: switch (value) {
-                        NowPlayingViewMode.onlyMain =>
-                          const VerticalLyricView(),
-                        NowPlayingViewMode.withLyric =>
-                          const VerticalLyricView(),
-                        NowPlayingViewMode.withPlaylist =>
-                          const CurrentPlaylistView(),
-                      },
+
+    return ValueListenableBuilder<LyricDisplayMode>(
+      valueListenable: LYRIC_DISPLAY_MODE,
+      builder: (context, displayMode, _) {
+        final floating = displayMode == LyricDisplayMode.floating;
+
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(32.0, 8.0, 32.0, 32.0),
+          child: Column(
+            children: [
+              Expanded(
+                child: floating
+                    ? const FloatingLyricView()
+                    : Row(
+                        children: [
+                          const Expanded(child: _NowPlayingInfo()),
+                          Expanded(
+                            child: ValueListenableBuilder(
+                              valueListenable: NOW_PLAYING_VIEW_MODE,
+                              builder: (context, value, _) => AnimatedSwitcher(
+                                duration: const Duration(milliseconds: 150),
+                                child: switch (value) {
+                                  NowPlayingViewMode.onlyMain =>
+                                    const VerticalLyricView(),
+                                  NowPlayingViewMode.withLyric =>
+                                    const VerticalLyricView(),
+                                  NowPlayingViewMode.withPlaylist =>
+                                    const CurrentPlaylistView(),
+                                },
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+              ),
+              const SizedBox(height: 16.0),
+              const _NowPlayingSlider(),
+              const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 24),
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          _NowPlayingShuffleSwitch(),
+                          spacer,
+                          _NowPlayingPlayModeSwitch(),
+                          spacer,
+                          _NowPlayingVolDspSlider(),
+                          spacer,
+                          _ExclusiveModeSwitch(),
+                        ],
+                      ),
                     ),
-                  ),
+                    _NowPlayingMainControls(),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          _LyricStyleSwitch(),
+                          spacer,
+                          _NowPlayingLargeViewSwitch(),
+                          spacer,
+                          _DesktopLyricSwitch(),
+                          spacer,
+                          _NowPlayingMoreAction(),
+                        ],
+                      ),
+                    )
+                  ],
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
-          const SizedBox(height: 16.0),
-          const _NowPlayingSlider(),
-          const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 24),
-            child: Stack(
-              alignment: Alignment.center,
-              children: [
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      _NowPlayingShuffleSwitch(),
-                      spacer,
-                      _NowPlayingPlayModeSwitch(),
-                      spacer,
-                      _NowPlayingVolDspSlider(),
-                      spacer,
-                      _ExclusiveModeSwitch(),
-                    ],
-                  ),
-                ),
-                _NowPlayingMainControls(),
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      _NowPlayingLargeViewSwitch(),
-                      spacer,
-                      _DesktopLyricSwitch(),
-                      spacer,
-                      _NowPlayingMoreAction(),
-                    ],
-                  ),
-                )
-              ],
-            ),
-          ),
-        ],
-      ),
+        );
+      },
     );
   }
 }

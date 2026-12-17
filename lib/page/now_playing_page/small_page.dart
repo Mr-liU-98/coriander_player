@@ -60,57 +60,69 @@ class _NowPlayingPage_SmallState extends State<_NowPlayingPage_Small> {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 16),
-      child: Column(
-        children: [
-          Expanded(
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                _NowPlayingSmallViewSwitch(
-                  onTap: () => changeView(views[0]),
-                  icon: viewSwitchIcon(views[0]),
-                ),
-                Expanded(
-                  child: AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 150),
-                    child: switch (views[1]) {
-                      NowPlayingViewMode.onlyMain => const _NowPlayingInfo(),
-                      NowPlayingViewMode.withLyric => const VerticalLyricView(),
-                      NowPlayingViewMode.withPlaylist =>
-                        const CurrentPlaylistView(),
-                    },
-                  ),
-                ),
-                _NowPlayingSmallViewSwitch(
-                  onTap: () => changeView(views[2]),
-                  icon: viewSwitchIcon(views[2]),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 8.0),
-          const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 16),
-            child: _NowPlayingSlider(),
-          ),
-          const SizedBox(height: 8.0),
-          const _NowPlayingMainControls(),
-          const SizedBox(height: 8.0),
-          const Row(
-            mainAxisAlignment: MainAxisAlignment.spaceAround,
+    return ValueListenableBuilder<LyricDisplayMode>(
+      valueListenable: LYRIC_DISPLAY_MODE,
+      builder: (context, displayMode, _) {
+        final floating = displayMode == LyricDisplayMode.floating;
+
+        return Padding(
+          padding: const EdgeInsets.symmetric(vertical: 16),
+          child: Column(
             children: [
-              _NowPlayingShuffleSwitch(),
-              _NowPlayingPlayModeSwitch(),
-              _NowPlayingVolDspSlider(),
-              _ExclusiveModeSwitch(),
-              _DesktopLyricSwitch(),
-              _NowPlayingMoreAction(),
+              Expanded(
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    _NowPlayingSmallViewSwitch(
+                      onTap: () => changeView(views[0]),
+                      icon: viewSwitchIcon(views[0]),
+                    ),
+                    Expanded(
+                      child: AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 150),
+                        child: floating
+                            ? const FloatingLyricView()
+                            : switch (views[1]) {
+                                NowPlayingViewMode.onlyMain =>
+                                  const _NowPlayingInfo(),
+                                NowPlayingViewMode.withLyric =>
+                                  const VerticalLyricView(),
+                                NowPlayingViewMode.withPlaylist =>
+                                  const CurrentPlaylistView(),
+                              },
+                      ),
+                    ),
+                    _NowPlayingSmallViewSwitch(
+                      onTap: () => changeView(views[2]),
+                      icon: viewSwitchIcon(views[2]),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 8.0),
+              const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 16),
+                child: _NowPlayingSlider(),
+              ),
+              const SizedBox(height: 8.0),
+              const _NowPlayingMainControls(),
+              const SizedBox(height: 8.0),
+              const Row(
+                mainAxisAlignment: MainAxisAlignment.spaceAround,
+                children: [
+                  _NowPlayingShuffleSwitch(),
+                  _NowPlayingPlayModeSwitch(),
+                  _NowPlayingVolDspSlider(),
+                  _ExclusiveModeSwitch(),
+                  _LyricStyleSwitch(),
+                  _DesktopLyricSwitch(),
+                  _NowPlayingMoreAction(),
+                ],
+              )
             ],
-          )
-        ],
-      ),
+          ),
+        );
+      },
     );
   }
 }

@@ -11,6 +11,7 @@ import 'package:coriander_player/library/audio_library.dart';
 import 'package:coriander_player/component/responsive_builder.dart';
 import 'package:coriander_player/page/now_playing_page/component/current_playlist_view.dart';
 import 'package:coriander_player/page/now_playing_page/component/filled_icon_button_style.dart';
+import 'package:coriander_player/page/now_playing_page/component/floating_lyric_view.dart';
 import 'package:coriander_player/page/now_playing_page/component/vertical_lyric_view.dart';
 import 'package:coriander_player/app_paths.dart' as app_paths;
 import 'package:coriander_player/play_service/play_service.dart';
@@ -18,6 +19,7 @@ import 'package:coriander_player/play_service/playback_service.dart';
 import 'package:coriander_player/src/bass/bass_player.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:provider/provider.dart';
@@ -41,6 +43,23 @@ enum NowPlayingViewMode {
 
 final NOW_PLAYING_VIEW_MODE = ValueNotifier(
   AppPreference.instance.nowPlayingPagePref.nowPlayingViewMode,
+);
+
+/// 歌词展示样式：经典（原版歌词列表） / 悬浮（半透明歌词卡片）。
+enum LyricDisplayMode {
+  classic,
+  floating;
+
+  static LyricDisplayMode? fromString(String value) {
+    for (final mode in LyricDisplayMode.values) {
+      if (mode.name == value) return mode;
+    }
+    return null;
+  }
+}
+
+final LYRIC_DISPLAY_MODE = ValueNotifier(
+  AppPreference.instance.nowPlayingPagePref.lyricDisplayMode,
 );
 
 class NowPlayingPage extends StatefulWidget {
@@ -83,56 +102,64 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
     final brightness = theme.brightness;
     final scheme = theme.colorScheme;
 
-    return Scaffold(
-      appBar: const PreferredSize(
-        preferredSize: Size.fromHeight(56.0),
-        child: Padding(
-          padding: EdgeInsets.symmetric(horizontal: 8.0),
-          child: Row(
+    return ValueListenableBuilder<LyricDisplayMode>(
+      valueListenable: LYRIC_DISPLAY_MODE,
+      builder: (context, displayMode, _) {
+        final floating = displayMode == LyricDisplayMode.floating;
+
+        return Scaffold(
+          appBar: const PreferredSize(
+            preferredSize: Size.fromHeight(56.0),
+            child: Padding(
+              padding: EdgeInsets.symmetric(horizontal: 8.0),
+              child: Row(
+                children: [
+                  NavBackBtn(),
+                  Expanded(child: DragToMoveArea(child: SizedBox.expand())),
+                  WindowControlls(),
+                ],
+              ),
+            ),
+          ),
+          backgroundColor: scheme.secondaryContainer,
+          body: Stack(
+            fit: StackFit.expand,
+            alignment: AlignmentDirectional.center,
             children: [
-              NavBackBtn(),
-              Expanded(child: DragToMoveArea(child: SizedBox.expand())),
-              WindowControlls(),
+              // 悬浮歌词模式下连模糊封面背景也隐藏，播放区只保留歌词卡片。
+              if (!floating && nowPlayingCover != null) ...[
+                Image(
+                  image: nowPlayingCover!,
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                ),
+                switch (brightness) {
+                  Brightness.dark => const ColoredBox(color: Colors.black45),
+                  Brightness.light => const ColoredBox(color: Colors.white54),
+                },
+                BackdropFilter(
+                  filter: ImageFilter.blur(sigmaX: 250, sigmaY: 250),
+                  child: const ColoredBox(color: Colors.transparent),
+                ),
+              ],
+              ChangeNotifierProvider.value(
+                value: PlayService.instance.playbackService,
+                builder: (context, _) {
+                  return ResponsiveBuilder2(builder: (context, screenType) {
+                    switch (screenType) {
+                      case ScreenType.small:
+                        return const _NowPlayingPage_Small();
+                      case ScreenType.medium:
+                      case ScreenType.large:
+                        return const _NowPlayingPage_Large();
+                    }
+                  });
+                },
+              ),
             ],
           ),
-        ),
-      ),
-      backgroundColor: scheme.secondaryContainer,
-      body: Stack(
-        fit: StackFit.expand,
-        alignment: AlignmentDirectional.center,
-        children: [
-          if (nowPlayingCover != null) ...[
-            Image(
-              image: nowPlayingCover!,
-              fit: BoxFit.cover,
-              errorBuilder: (_, __, ___) => const SizedBox.shrink(),
-            ),
-            switch (brightness) {
-              Brightness.dark => const ColoredBox(color: Colors.black45),
-              Brightness.light => const ColoredBox(color: Colors.white54),
-            },
-            BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: 250, sigmaY: 250),
-              child: const ColoredBox(color: Colors.transparent),
-            ),
-          ],
-          ChangeNotifierProvider.value(
-            value: PlayService.instance.playbackService,
-            builder: (context, _) {
-              return ResponsiveBuilder2(builder: (context, screenType) {
-                switch (screenType) {
-                  case ScreenType.small:
-                    return const _NowPlayingPage_Small();
-                  case ScreenType.medium:
-                  case ScreenType.large:
-                    return const _NowPlayingPage_Large();
-                }
-              });
-            },
-          ),
-        ],
-      ),
+        );
+      },
     );
   }
 }
@@ -265,6 +292,96 @@ class _DesktopLyricSwitch extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+}
+
+/// 歌词样式切换：经典歌词列表 / 悬浮歌词卡片。
+class _LyricStyleSwitch extends StatelessWidget {
+  const _LyricStyleSwitch();
+
+  Future<void> _pickStyle(BuildContext context) async {
+    final current = LYRIC_DISPLAY_MODE.value;
+    final picked = await showDialog<LyricDisplayMode>(
+      context: context,
+      builder: (context) => Dialog(
+        insetPadding: EdgeInsets.zero,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12.0),
+        ),
+        child: SizedBox(
+          width: 320.0,
+          child: Padding(
+            padding: const EdgeInsets.all(16.0),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  "歌词样式",
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 18.0,
+                    color: Theme.of(context).colorScheme.onSurface,
+                  ),
+                ),
+                const SizedBox(height: 8.0),
+                RadioListTile<LyricDisplayMode>(
+                  title: const Text("经典"),
+                  value: LyricDisplayMode.classic,
+                  groupValue: current,
+                  onChanged: (value) {
+                    if (value != null) Navigator.pop(context, value);
+                  },
+                ),
+                RadioListTile<LyricDisplayMode>(
+                  title: const Text("悬浮"),
+                  value: LyricDisplayMode.floating,
+                  groupValue: current,
+                  onChanged: (value) {
+                    if (value != null) Navigator.pop(context, value);
+                  },
+                ),
+                const SizedBox(height: 8.0),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton(
+                    onPressed: () => Navigator.pop(context),
+                    child: const Text("取消"),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+
+    if (picked == null || picked == current) return;
+    LYRIC_DISPLAY_MODE.value = picked;
+    AppPreference.instance.nowPlayingPagePref.lyricDisplayMode = picked;
+    await AppPreference.instance.save();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+
+    return ValueListenableBuilder<LyricDisplayMode>(
+      valueListenable: LYRIC_DISPLAY_MODE,
+      builder: (context, mode, _) => IconButton(
+        tooltip: "歌词样式；现在：${mode == LyricDisplayMode.floating ? '悬浮' : '经典'}",
+        onPressed: () => _pickStyle(context),
+        icon: SvgPicture.asset(
+          "assets/lyric_style.svg",
+          width: 22.0,
+          height: 22.0,
+          colorFilter: ColorFilter.mode(
+            scheme.onSecondaryContainer,
+            BlendMode.srcIn,
+          ),
+        ),
+      ),
     );
   }
 }

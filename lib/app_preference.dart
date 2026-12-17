@@ -30,12 +30,14 @@ class PagePreference {
 
 class NowPlayingPagePreference {
   NowPlayingViewMode nowPlayingViewMode;
+  LyricDisplayMode lyricDisplayMode;
   LyricTextAlign lyricTextAlign;
   double lyricFontSize;
   double translationFontSize;
 
   NowPlayingPagePreference(
     this.nowPlayingViewMode,
+    this.lyricDisplayMode,
     this.lyricTextAlign,
     this.lyricFontSize,
     this.translationFontSize,
@@ -43,6 +45,7 @@ class NowPlayingPagePreference {
 
   Map toMap() => {
         "nowPlayingViewMode": nowPlayingViewMode.name,
+        "lyricDisplayMode": lyricDisplayMode.name,
         "lyricTextAlign": lyricTextAlign.name,
         "lyricFontSize": lyricFontSize,
         "translationFontSize": translationFontSize,
@@ -52,6 +55,8 @@ class NowPlayingPagePreference {
     return NowPlayingPagePreference(
       NowPlayingViewMode.fromString(map["nowPlayingViewMode"]) ??
           NowPlayingViewMode.withLyric,
+      LyricDisplayMode.fromString(map["lyricDisplayMode"]) ??
+          LyricDisplayMode.classic,
       LyricTextAlign.fromString(map["lyricTextAlign"]) ?? LyricTextAlign.left,
       map["lyricFontSize"] ?? 22.0,
       map["translationFontSize"] ?? 18.0,
@@ -108,7 +113,11 @@ class AppPreference {
   var playbackPref = PlaybackPreference(PlayMode.forward, 1.0);
 
   var nowPlayingPagePref = NowPlayingPagePreference(
-      NowPlayingViewMode.withLyric, LyricTextAlign.left, 22.0, 18.0);
+      NowPlayingViewMode.withLyric,
+      LyricDisplayMode.classic,
+      LyricTextAlign.left,
+      22.0,
+      18.0);
 
   Future<void> save() async {
     try {
