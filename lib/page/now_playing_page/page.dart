@@ -45,10 +45,11 @@ final NOW_PLAYING_VIEW_MODE = ValueNotifier(
   AppPreference.instance.nowPlayingPagePref.nowPlayingViewMode,
 );
 
-/// 歌词展示样式：经典（原版歌词列表） / 随机飞字。
+/// 歌词展示样式：经典（原版歌词列表） / 随机飞字 / 立体歌词。
 enum LyricDisplayMode {
   classic,
-  flying;
+  flying,
+  flip3d;
 
   static LyricDisplayMode? fromString(String value) {
     // 兼容旧版本持久化的 floating / smoke / appleMusic：统一回落到随机飞字。
@@ -64,6 +65,7 @@ enum LyricDisplayMode {
   String get label => switch (this) {
         LyricDisplayMode.classic => "经典",
         LyricDisplayMode.flying => "随机飞字",
+        LyricDisplayMode.flip3d => "立体歌词",
       };
 }
 
@@ -71,6 +73,7 @@ enum LyricDisplayMode {
 Widget floatingLyricViewFor(LyricDisplayMode mode) => switch (mode) {
       LyricDisplayMode.classic => const SizedBox.shrink(),
       LyricDisplayMode.flying => const FlyingCharactersLyricView(),
+      LyricDisplayMode.flip3d => const Flip3DLyricView(),
     };
 
 final LYRIC_DISPLAY_MODE = ValueNotifier(
