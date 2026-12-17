@@ -102,14 +102,12 @@ class _FloatingLyricViewState extends State<FloatingLyricView> {
                   mainAxisSize: MainAxisSize.min,
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    // 上一句（弱化）
+                    // 上一句（弱化，静态显示，不逐帧重绘）
                     if (prevLine != null)
                       _BeatStaticLine(
                         line: prevLine,
                         fontSize: contextFontSize,
                         color: scheme.onSurface.withOpacity(0.26),
-                        beatStream: playbackService.beatStream,
-                        amplitude: 0.02,
                       ),
                     const SizedBox(height: 12.0),
 
@@ -128,14 +126,12 @@ class _FloatingLyricViewState extends State<FloatingLyricView> {
                     ),
                     const SizedBox(height: 12.0),
 
-                    // 下一句（弱化）
+                    // 下一句（弱化，静态显示，不逐帧重绘）
                     if (nextLine != null)
                       _BeatStaticLine(
                         line: nextLine,
                         fontSize: contextFontSize,
                         color: scheme.onSurface.withOpacity(0.26),
-                        beatStream: playbackService.beatStream,
-                        amplitude: 0.02,
                       ),
                   ],
                 ),
@@ -344,21 +340,18 @@ class _BeatCurrentLine extends StatelessWidget {
   }
 }
 
-/// 上下文歌词行（上一句 / 下一句）：整体轻微随节拍呼吸。
+/// 上下文歌词行（上一句 / 下一句）：静态弱化显示。
+/// 不订阅逐帧节拍流，避免每 33ms 触发多次重建造成卡顿。
 class _BeatStaticLine extends StatelessWidget {
   const _BeatStaticLine({
     required this.line,
     required this.fontSize,
     required this.color,
-    required this.beatStream,
-    required this.amplitude,
   });
 
   final LyricLine line;
   final double fontSize;
   final Color color;
-  final Stream<double> beatStream;
-  final double amplitude;
 
   String get _content {
     if (line is SyncLyricLine) return (line as SyncLyricLine).content;
@@ -368,28 +361,16 @@ class _BeatStaticLine extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return StreamBuilder<double>(
-      stream: beatStream,
-      initialData: 0.0,
-      builder: (context, snapshot) {
-        final beat = snapshot.data ?? 0.0;
-        final scale = 1.0 + beat * amplitude;
-        return Transform.scale(
-          scale: scale,
-          alignment: Alignment.center,
-          child: Text(
-            _content,
-            textAlign: TextAlign.center,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: color,
-              fontSize: fontSize,
-              fontWeight: FontWeight.w500,
-            ),
-          ),
-        );
-      },
+    return Text(
+      _content,
+      textAlign: TextAlign.center,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(
+        color: color,
+        fontSize: fontSize,
+        fontWeight: FontWeight.w500,
+      ),
     );
   }
 }
