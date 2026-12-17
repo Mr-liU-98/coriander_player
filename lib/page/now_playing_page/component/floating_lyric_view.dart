@@ -6,7 +6,8 @@ import 'package:coriander_player/lyric/lyric.dart';
 import 'package:coriander_player/play_service/play_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
-import 'package:flutter_lyric/flutter_lyric.dart';
+// flutter_lyric 也导出 LyricLine/LyricWord，与本项目 lyric.dart 同名，加前缀避免冲突。
+import 'package:flutter_lyric/flutter_lyric.dart' as fl;
 import 'package:flying_characters/flying_characters.dart';
 
 /// 当前播放到的歌词行内容（去掉翻译分隔部分）。
@@ -191,14 +192,14 @@ class AppleMusicLyricView extends StatefulWidget {
 class _AppleMusicLyricViewState extends State<AppleMusicLyricView> {
   final lyricService = PlayService.instance.lyricService;
   final playbackService = PlayService.instance.playbackService;
-  late final LyricController _controller;
+  late final fl.LyricController _controller;
   StreamSubscription<double>? _positionSubscription;
   String _loadedSignature = "";
 
   @override
   void initState() {
     super.initState();
-    _controller = LyricController();
+    _controller = fl.LyricController();
     _positionSubscription = playbackService.positionStream.listen((pos) {
       _controller.setPosition(Duration(milliseconds: (pos * 1000).toInt()));
     });
@@ -253,7 +254,7 @@ class _AppleMusicLyricViewState extends State<AppleMusicLyricView> {
   @override
   Widget build(BuildContext context) {
     return SizedBox.expand(
-      child: LyricView(controller: _controller, preset: LyricPresets.appleMusic),
+      child: fl.LyricView(controller: _controller, preset: fl.LyricPresets.appleMusic),
     );
   }
 }
