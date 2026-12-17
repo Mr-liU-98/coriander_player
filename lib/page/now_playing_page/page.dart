@@ -374,8 +374,8 @@ class _LyricStyleSwitch extends StatelessWidget {
         onPressed: () => _pickStyle(context),
         icon: SvgPicture.asset(
           "assets/lyric_style.svg",
-          width: 22.0,
-          height: 22.0,
+          width: 24.0,
+          height: 24.0,
           colorFilter: ColorFilter.mode(
             scheme.onSecondaryContainer,
             BlendMode.srcIn,
