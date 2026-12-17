@@ -63,7 +63,7 @@ class _NowPlayingPage_SmallState extends State<_NowPlayingPage_Small> {
     return ValueListenableBuilder<LyricDisplayMode>(
       valueListenable: LYRIC_DISPLAY_MODE,
       builder: (context, displayMode, _) {
-        final floating = displayMode == LyricDisplayMode.floating;
+        final floating = displayMode != LyricDisplayMode.classic;
 
         return Padding(
           padding: const EdgeInsets.symmetric(vertical: 16),
@@ -81,7 +81,7 @@ class _NowPlayingPage_SmallState extends State<_NowPlayingPage_Small> {
                       child: AnimatedSwitcher(
                         duration: const Duration(milliseconds: 150),
                         child: floating
-                            ? const FloatingLyricView()
+                            ? floatingLyricViewFor(displayMode)
                             : switch (views[1]) {
                                 NowPlayingViewMode.onlyMain =>
                                   const _NowPlayingInfo(),

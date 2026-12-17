@@ -10,7 +10,7 @@ class _NowPlayingPage_Large extends StatelessWidget {
     return ValueListenableBuilder<LyricDisplayMode>(
       valueListenable: LYRIC_DISPLAY_MODE,
       builder: (context, displayMode, _) {
-        final floating = displayMode == LyricDisplayMode.floating;
+        final floating = displayMode != LyricDisplayMode.classic;
 
         return Padding(
           padding: const EdgeInsets.fromLTRB(32.0, 8.0, 32.0, 32.0),
@@ -18,7 +18,7 @@ class _NowPlayingPage_Large extends StatelessWidget {
             children: [
               Expanded(
                 child: floating
-                    ? const FloatingLyricView()
+                    ? floatingLyricViewFor(displayMode)
                     : Row(
                         children: [
                           const Expanded(child: _NowPlayingInfo()),

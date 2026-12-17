@@ -5,49 +5,49 @@ import 'package:coriander_player/lyric/lrc.dart';
 import 'package:coriander_player/lyric/lyric.dart';
 import 'package:coriander_player/play_service/play_service.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/scheduler.dart';
+import 'package:flutter_animate/flutter_animate.dart';
+import 'package:flutter_lyric/flutter_lyric.dart';
+import 'package:flying_characters/flying_characters.dart';
 
-/// 悬浮歌词（飘字模式）：隐藏封面后，播放区只显示逐句飘动的歌词。
-///
-/// 每当唱到一句新歌词，就在随机位置生成一条歌词：
-/// - 逐渐淡入出现；
-/// - 顺着该句自身的方向缓慢移动；
-/// - 最后逐渐淡出消失。
-/// 每行歌词出现位置、移动方向、字号（普通大小 ~ 1.5 倍）均随机，
-/// 多句可同时在屏，形成透明音箱般的飘字效果。背景完全透明，适配全屏与窗口化。
-class FloatingLyricView extends StatefulWidget {
-  const FloatingLyricView({super.key});
-
-  @override
-  State<FloatingLyricView> createState() => _FloatingLyricViewState();
+/// 当前播放到的歌词行内容（去掉翻译分隔部分）。
+String _lineContent(LyricLine line) {
+  if (line is SyncLyricLine) return line.content;
+  if (line is LrcLine) return line.content.split("┃").first;
+  return "";
 }
 
-class _FloatingLyricViewState extends State<FloatingLyricView> {
+/// “普通字号”：随窗口尺寸伸缩，全屏更大、小窗口收敛。
+double _floatingFontSize(BuildContext context) {
+  final size = MediaQuery.sizeOf(context);
+  final w = size.width;
+  final h = size.height;
+  final wide = w > 928;
+  return min(w * (wide ? 0.05 : 0.095), h * (wide ? 0.12 : 0.10))
+      .clamp(22.0, 84.0)
+      .toDouble();
+}
+
+/// 悬浮歌词模式基类：监听当前歌词行，隐藏封面后播放区只显示歌词。
+abstract class _BaseFloatingLyricViewState<T extends StatefulWidget>
+    extends State<T> {
   final lyricService = PlayService.instance.lyricService;
-
-  /// 单句歌词从出现到消失的存活时长。
-  static const _life = Duration(milliseconds: 7200);
-
-  final _random = Random();
-  final List<_FloatingLyric> _items = [];
   StreamSubscription<int>? _lineSubscription;
-  late final Ticker _ticker;
+  int _lineIndex = -1;
+  String _text = "";
 
   @override
   void initState() {
     super.initState();
-    _ticker = Ticker(_onTick);
-    _ticker.start();
-
-    // 唱到新的一行时生成一条飘字。该流在首次监听时会补发当前行。
     _lineSubscription = lyricService.lyricLineStream.listen(_onLine);
-    // 切歌 / 换歌词源时清掉上一首残留的飘字。
     lyricService.addListener(_onLyricChanged);
   }
 
   void _onLyricChanged() {
     if (!mounted) return;
-    setState(() => _items.clear());
+    setState(() {
+      _lineIndex = -1;
+      _text = "";
+    });
   }
 
   void _onLine(int index) {
@@ -55,52 +55,18 @@ class _FloatingLyricViewState extends State<FloatingLyricView> {
       if (!mounted || lyric == null) return;
       if (index < 0 || index >= lyric.lines.length) return;
       final content = _lineContent(lyric.lines[index]);
-      if (content.trim().isEmpty) return;
-
-      // 随机移动方向（角度），以向上为主、左右皆可，形成自然飘散。
-      final angle = -pi / 2 + (_random.nextDouble() - 0.5) * pi * 1.1;
-      final now = DateTime.now();
       setState(() {
-        // seek / 进入模式时可能补发当前行，500ms 内同一行不重复生成。
-        if (_items.any((e) =>
-            e.lineIndex == index &&
-            now.difference(e.createdAt).inMilliseconds < 500)) {
-          return;
-        }
-        _items.add(_FloatingLyric(
-          lineIndex: index,
-          text: content,
-          createdAt: now,
-          // 出现位置随机：水平 8%~58%、垂直 32%~72%。
-          leftRatio: 0.08 + _random.nextDouble() * 0.50,
-          topRatio: 0.32 + _random.nextDouble() * 0.40,
-          // 顺着出现方向缓慢移动的距离（按屏幕宽高的比例）。
-          driftX: cos(angle) * (0.06 + _random.nextDouble() * 0.14),
-          driftY: sin(angle) * (0.16 + _random.nextDouble() * 0.16),
-          // 字号随机：普通大小 ~ 1.5 倍普通大小。
-          fontScale: 1.0 + _random.nextDouble() * 0.5,
-        ));
+        _lineIndex = index;
+        _text = content;
       });
     });
   }
 
-  String _lineContent(LyricLine line) {
-    if (line is SyncLyricLine) return line.content;
-    if (line is LrcLine) return line.content.split("┃").first;
-    return "";
-  }
-
-  void _onTick(Duration elapsed) {
-    if (!mounted || _items.isEmpty) return;
-    final now = DateTime.now();
-    _items.removeWhere((e) => now.difference(e.createdAt) >= _life);
-    // 每帧刷新存活歌词的位置与透明度。
-    setState(() {});
-  }
+  /// 由子类决定如何呈现当前句。
+  Widget buildLine(BuildContext context, String text, int index, double fontSize);
 
   @override
   void dispose() {
-    _ticker.dispose();
     _lineSubscription?.cancel();
     lyricService.removeListener(_onLyricChanged);
     super.dispose();
@@ -108,80 +74,22 @@ class _FloatingLyricViewState extends State<FloatingLyricView> {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final size = MediaQuery.sizeOf(context);
-    final w = size.width;
-    final h = size.height;
-    final wide = w > 928;
-
-    // “普通字号”：随窗口尺寸伸缩，全屏更大、小窗口收敛。
-    final baseFontSize = (min(w * (wide ? 0.05 : 0.095),
-            h * (wide ? 0.12 : 0.10)))
-        .clamp(22.0, 84.0)
-        .toDouble();
-
-    if (_items.isEmpty) return const SizedBox.shrink();
-
-    final now = DateTime.now();
-    return Stack(
-      fit: StackFit.expand,
-      clipBehavior: Clip.antiAlias,
-      children: [
-        for (final item in _items)
-          _buildItem(item, scheme, w, h, baseFontSize, now),
-      ],
-    );
-  }
-
-  Widget _buildItem(_FloatingLyric item, ColorScheme scheme, double w, double h,
-      double baseFontSize, DateTime now) {
-    final p = (now.difference(item.createdAt).inMilliseconds /
-            _life.inMilliseconds)
-        .clamp(0.0, 1.0)
-        .toDouble();
-
-    // 逐渐出现（淡入 0~0.16）、顺着方向缓慢移动、逐渐消失（淡出 0.62~1）。
-    final opacity = p < 0.16
-        ? p / 0.16
-        : (p > 0.62 ? (1 - p) / 0.38 : 1.0);
-
-    // 位移用平滑曲线贯穿整个生命周期，移动缓慢自然。
-    final move = Curves.easeInOutSine.transform(p);
-    final left = w * item.leftRatio + w * item.driftX * move;
-    final top = h * item.topRatio + h * item.driftY * move;
-    final maxWidth = (w - left - 12).clamp(80.0, w);
-    final fontSize = baseFontSize * item.fontScale;
-    // 出现时轻微放大，增强“浮现”观感。
-    final scale = 0.94 + 0.06 * min(p / 0.16, 1.0);
-
-    return Positioned(
-      left: left,
-      top: top,
-      child: Opacity(
-        opacity: opacity.clamp(0.0, 1.0),
-        child: Transform.scale(
-          scale: scale,
-          alignment: Alignment.centerLeft,
-          child: ConstrainedBox(
-            constraints: BoxConstraints(maxWidth: maxWidth),
-            child: Text(
-              item.text,
-              textAlign: TextAlign.left,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: scheme.primary,
-                fontSize: fontSize,
-                fontWeight: FontWeight.bold,
-                height: 1.25,
-                shadows: [
-                  Shadow(
-                    color: scheme.primary.withOpacity(0.45),
-                    blurRadius: 18,
-                  ),
-                ],
-              ),
-            ),
+    final fontSize = _floatingFontSize(context);
+    if (_text.isEmpty) return const SizedBox.shrink();
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 24.0),
+        child: AnimatedSwitcher(
+          duration: const Duration(milliseconds: 450),
+          switchInCurve: Curves.easeOut,
+          switchOutCurve: Curves.easeIn,
+          transitionBuilder: (child, animation) => FadeTransition(
+            opacity: animation,
+            child: child,
+          ),
+          child: KeyedSubtree(
+            key: ValueKey<int>(_lineIndex),
+            child: buildLine(context, _text, _lineIndex, fontSize),
           ),
         ),
       ),
@@ -189,24 +97,163 @@ class _FloatingLyricViewState extends State<FloatingLyricView> {
   }
 }
 
-class _FloatingLyric {
-  _FloatingLyric({
-    required this.lineIndex,
-    required this.text,
-    required this.createdAt,
-    required this.leftRatio,
-    required this.topRatio,
-    required this.driftX,
-    required this.driftY,
-    required this.fontScale,
-  });
+/// 悬浮歌词方案一：flying_characters —— 逐句歌词从随机方向飞入。
+class FlyingCharactersLyricView extends StatefulWidget {
+  const FlyingCharactersLyricView({super.key});
 
-  final int lineIndex;
-  final String text;
-  final DateTime createdAt;
-  final double leftRatio;
-  final double topRatio;
-  final double driftX;
-  final double driftY;
-  final double fontScale;
+  @override
+  State<FlyingCharactersLyricView> createState() =>
+      _FlyingCharactersLyricViewState();
+}
+
+class _FlyingCharactersLyricViewState
+    extends _BaseFloatingLyricViewState<FlyingCharactersLyricView> {
+  final _random = Random();
+
+  @override
+  Widget buildLine(BuildContext context, String text, int index, double fontSize) {
+    final scheme = Theme.of(context).colorScheme;
+    return FlyingCharacters(
+      text: text,
+      mode: FlyingCharactersMode.word,
+      animationType: FlyingAnimationType.fly,
+      duration: const Duration(milliseconds: 900),
+      perItemDelay: const Duration(milliseconds: 45),
+      randomDirections: true,
+      maxStartOffset: 90,
+      randomSeed: _random.nextInt(1 << 30),
+      textAlign: TextAlign.center,
+      maxLines: 3,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(
+        color: scheme.primary,
+        fontSize: fontSize,
+        fontWeight: FontWeight.bold,
+        height: 1.25,
+        shadows: [
+          Shadow(color: scheme.primary.withOpacity(0.45), blurRadius: 18),
+        ],
+      ),
+    );
+  }
+}
+
+/// 悬浮歌词方案二：flutter_animate —— 歌词如烟上升、渐隐飘散。
+/// 使用成熟动画库的 fade/blur/move/scale 效果组合，不手写逐帧动画。
+class SmokeLyricView extends StatefulWidget {
+  const SmokeLyricView({super.key});
+
+  @override
+  State<SmokeLyricView> createState() => _SmokeLyricViewState();
+}
+
+class _SmokeLyricViewState extends _BaseFloatingLyricViewState<SmokeLyricView> {
+  @override
+  Widget buildLine(BuildContext context, String text, int index, double fontSize) {
+    final scheme = Theme.of(context).colorScheme;
+    return Text(
+      text,
+      textAlign: TextAlign.center,
+      maxLines: 3,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(
+        color: scheme.primary,
+        fontSize: fontSize,
+        fontWeight: FontWeight.bold,
+        height: 1.25,
+        shadows: [
+          Shadow(color: scheme.primary.withOpacity(0.4), blurRadius: 16),
+        ],
+      ),
+    )
+        .animate()
+        .fadeIn(duration: 700.ms, curve: Curves.easeOut)
+        .scale(
+          begin: const Offset(0.92, 0.92),
+          end: Offset.zero,
+          duration: 900.ms,
+        )
+        .then()
+        .fadeOut(duration: 1400.ms, curve: Curves.easeIn)
+        .moveY(begin: 0.0, end: -80.0, duration: 1400.ms, curve: Curves.easeIn)
+        .blur(end: 8.0, duration: 1400.ms);
+  }
+}
+
+/// 悬浮歌词方案三：flutter_lyric 的 Apple Music 预设 —— 成熟稳定的滚动歌词视图。
+class AppleMusicLyricView extends StatefulWidget {
+  const AppleMusicLyricView({super.key});
+
+  @override
+  State<AppleMusicLyricView> createState() => _AppleMusicLyricViewState();
+}
+
+class _AppleMusicLyricViewState extends State<AppleMusicLyricView> {
+  final lyricService = PlayService.instance.lyricService;
+  final playbackService = PlayService.instance.playbackService;
+  late final LyricController _controller;
+  StreamSubscription<double>? _positionSubscription;
+  String _loadedSignature = "";
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = LyricController();
+    _positionSubscription = playbackService.positionStream.listen((pos) {
+      _controller.setPosition(Duration(milliseconds: (pos * 1000).toInt()));
+    });
+    lyricService.addListener(_onLyricChanged);
+    _loadLyric();
+  }
+
+  /// 把本项目歌词结构转成 flutter_lyric 可解析的 LRC 文本。
+  String _toLrc(Lyric lyric) {
+    final buffer = StringBuffer();
+    for (final line in lyric.lines) {
+      final ms = line.start.inMilliseconds;
+      final mm = (ms ~/ 60000).toString().padLeft(2, "0");
+      final ss = ((ms ~/ 1000) % 60).toString().padLeft(2, "0");
+      final cs = ((ms % 1000) ~/ 10).toString().padLeft(2, "0");
+      final content = _lineContent(line).replaceAll("\n", " ");
+      if (content.isEmpty) continue;
+      buffer.writeln("[$mm:$ss.$cs]$content");
+    }
+    return buffer.toString();
+  }
+
+  void _onLyricChanged() => _loadLyric();
+
+  void _loadLyric() {
+    lyricService.currLyricFuture.then((lyric) {
+      if (!mounted) return;
+      final signature = lyric == null
+          ? ""
+          : lyric.lines.map((e) => e.start.inMilliseconds).join(",");
+      if (signature == _loadedSignature) return;
+      _loadedSignature = signature;
+      if (lyric == null) {
+        _controller.clear();
+        return;
+      }
+      _controller.load(_toLrc(lyric));
+      _controller.setPosition(
+        Duration(milliseconds: (playbackService.position * 1000).toInt()),
+      );
+    });
+  }
+
+  @override
+  void dispose() {
+    _positionSubscription?.cancel();
+    lyricService.removeListener(_onLyricChanged);
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox.expand(
+      child: LyricView(controller: _controller, preset: LyricPresets.appleMusic),
+    );
+  }
 }

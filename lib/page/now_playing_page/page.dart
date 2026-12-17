@@ -45,18 +45,37 @@ final NOW_PLAYING_VIEW_MODE = ValueNotifier(
   AppPreference.instance.nowPlayingPagePref.nowPlayingViewMode,
 );
 
-/// 歌词展示样式：经典（原版歌词列表） / 悬浮（随节拍跳动的动态歌词）。
+/// 歌词展示样式：经典（原版歌词列表） / 三种悬浮动态歌词。
 enum LyricDisplayMode {
   classic,
-  floating;
+  flying,
+  smoke,
+  appleMusic;
 
   static LyricDisplayMode? fromString(String value) {
+    // 兼容旧版本持久化的 floating（原随机飘字模式）。
+    if (value == "floating") return LyricDisplayMode.flying;
     for (final mode in LyricDisplayMode.values) {
       if (mode.name == value) return mode;
     }
     return null;
   }
+
+  String get label => switch (this) {
+        LyricDisplayMode.classic => "经典",
+        LyricDisplayMode.flying => "随机飞字",
+        LyricDisplayMode.smoke => "烟雾飘散",
+        LyricDisplayMode.appleMusic => "Apple Music",
+      };
 }
+
+/// 按样式返回对应的播放区视图（经典模式返回空，由调用方渲染正常布局）。
+Widget floatingLyricViewFor(LyricDisplayMode mode) => switch (mode) {
+      LyricDisplayMode.classic => const SizedBox.shrink(),
+      LyricDisplayMode.flying => const FlyingCharactersLyricView(),
+      LyricDisplayMode.smoke => const SmokeLyricView(),
+      LyricDisplayMode.appleMusic => const AppleMusicLyricView(),
+    };
 
 final LYRIC_DISPLAY_MODE = ValueNotifier(
   AppPreference.instance.nowPlayingPagePref.lyricDisplayMode,
@@ -105,7 +124,7 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
     return ValueListenableBuilder<LyricDisplayMode>(
       valueListenable: LYRIC_DISPLAY_MODE,
       builder: (context, displayMode, _) {
-        final floating = displayMode == LyricDisplayMode.floating;
+        final floating = displayMode != LyricDisplayMode.classic;
 
         return Scaffold(
           appBar: const PreferredSize(
@@ -326,22 +345,15 @@ class _LyricStyleSwitch extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 8.0),
-                RadioListTile<LyricDisplayMode>(
-                  title: const Text("经典"),
-                  value: LyricDisplayMode.classic,
-                  groupValue: current,
-                  onChanged: (value) {
-                    if (value != null) Navigator.pop(context, value);
-                  },
-                ),
-                RadioListTile<LyricDisplayMode>(
-                  title: const Text("悬浮"),
-                  value: LyricDisplayMode.floating,
-                  groupValue: current,
-                  onChanged: (value) {
-                    if (value != null) Navigator.pop(context, value);
-                  },
-                ),
+                for (final mode in LyricDisplayMode.values)
+                  RadioListTile<LyricDisplayMode>(
+                    title: Text(mode.label),
+                    value: mode,
+                    groupValue: current,
+                    onChanged: (value) {
+                      if (value != null) Navigator.pop(context, value);
+                    },
+                  ),
                 const SizedBox(height: 8.0),
                 Align(
                   alignment: Alignment.centerRight,
@@ -370,7 +382,7 @@ class _LyricStyleSwitch extends StatelessWidget {
     return ValueListenableBuilder<LyricDisplayMode>(
       valueListenable: LYRIC_DISPLAY_MODE,
       builder: (context, mode, _) => IconButton(
-        tooltip: "歌词样式；现在：${mode == LyricDisplayMode.floating ? '悬浮' : '经典'}",
+        tooltip: "歌词样式；现在：${mode.label}",
         onPressed: () => _pickStyle(context),
         icon: SvgPicture.asset(
           "assets/lyric_style.svg",
