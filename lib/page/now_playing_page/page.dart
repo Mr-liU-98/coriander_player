@@ -121,20 +121,7 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
       valueListenable: LYRIC_DISPLAY_MODE,
       builder: (context, displayMode, _) {
         return Scaffold(
-          appBar: const PreferredSize(
-            preferredSize: Size.fromHeight(56.0),
-            child: Padding(
-              padding: EdgeInsets.symmetric(horizontal: 8.0),
-              child: Row(
-                children: [
-                  NavBackBtn(),
-                  Expanded(child: DragToMoveArea(child: SizedBox.expand())),
-                  WindowControlls(),
-                ],
-              ),
-            ),
-          ),
-          backgroundColor: scheme.secondaryContainer,
+          backgroundColor: Colors.transparent,
           body: Stack(
             fit: StackFit.expand,
             alignment: AlignmentDirectional.center,
@@ -161,19 +148,41 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
                       : Colors.white.withOpacity(0.35),
                 ),
               ),
-              ChangeNotifierProvider.value(
-                value: PlayService.instance.playbackService,
-                builder: (context, _) {
-                  return ResponsiveBuilder2(builder: (context, screenType) {
-                    switch (screenType) {
-                      case ScreenType.small:
-                        return const _NowPlayingPage_Small();
-                      case ScreenType.medium:
-                      case ScreenType.large:
-                        return const _NowPlayingPage_Large();
-                    }
-                  });
-                },
+              Column(
+                children: [
+                  // 标题栏透明浮在光晕之上，与播放区连成一体，消除分层色块。
+                  const SizedBox(
+                    height: 56.0,
+                    child: Padding(
+                      padding: EdgeInsets.symmetric(horizontal: 8.0),
+                      child: Row(
+                        children: [
+                          NavBackBtn(),
+                          Expanded(
+                            child: DragToMoveArea(child: SizedBox.expand()),
+                          ),
+                          WindowControlls(),
+                        ],
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    child: ChangeNotifierProvider.value(
+                      value: PlayService.instance.playbackService,
+                      builder: (context, _) {
+                        return ResponsiveBuilder2(builder: (context, screenType) {
+                          switch (screenType) {
+                            case ScreenType.small:
+                              return const _NowPlayingPage_Small();
+                            case ScreenType.medium:
+                            case ScreenType.large:
+                              return const _NowPlayingPage_Large();
+                          }
+                        });
+                      },
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
