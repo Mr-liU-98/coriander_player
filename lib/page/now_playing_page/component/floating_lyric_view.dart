@@ -176,7 +176,7 @@ class _SmokeLyricViewState extends _BaseFloatingLyricViewState<SmokeLyricView> {
         .then()
         .fadeOut(duration: 1400.ms, curve: Curves.easeIn)
         .moveY(begin: 0.0, end: -80.0, duration: 1400.ms, curve: Curves.easeIn)
-        .blur(end: 8.0, duration: 1400.ms);
+        .blurXY(end: 8.0, duration: 1400.ms);
   }
 }
 
