@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:math';
 
-import 'package:animated_text_kit2/animated_text_kit2.dart';
 import 'package:coriander_player/lyric/lrc.dart';
 import 'package:coriander_player/lyric/lyric.dart';
 import 'package:coriander_player/play_service/play_service.dart';
@@ -125,37 +124,6 @@ class _FlyingCharactersLyricViewState
       maxLines: 3,
       overflow: TextOverflow.ellipsis,
       style: TextStyle(
-        color: scheme.primary,
-        fontSize: fontSize,
-        fontWeight: FontWeight.bold,
-        height: 1.25,
-        shadows: [
-          Shadow(color: scheme.primary.withOpacity(0.45), blurRadius: 18),
-        ],
-      ),
-    );
-  }
-}
-
-/// 立体歌词：animated_text_kit2 的 FlipAnimatedText —— 歌词沿 X 轴做 3D 透视翻转。
-class Flip3DLyricView extends StatefulWidget {
-  const Flip3DLyricView({super.key});
-
-  @override
-  State<Flip3DLyricView> createState() => _Flip3DLyricViewState();
-}
-
-class _Flip3DLyricViewState extends _BaseFloatingLyricViewState<Flip3DLyricView> {
-  @override
-  Widget buildLine(BuildContext context, String text, int index, double fontSize) {
-    final scheme = Theme.of(context).colorScheme;
-    return FlipAnimatedText(
-      text: text,
-      duration: const Duration(milliseconds: 2600),
-      flipAxis: Axis.horizontal,
-      repeat: true,
-      textAlign: TextAlign.center,
-      textStyle: TextStyle(
         color: scheme.primary,
         fontSize: fontSize,
         fontWeight: FontWeight.bold,

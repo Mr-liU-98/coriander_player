@@ -8,6 +8,16 @@ import 'package:coriander_player/play_service/play_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:provider/provider.dart';
+import 'package:text_3d/text_3d.dart';
+
+/// 用 text_3d 现成库把歌词做成静态立体厚度文字（不翻转、不改上滚行为）。
+ThreeDText _styled3DText(String text, TextStyle style) => ThreeDText(
+      text: text,
+      textStyle: style,
+      depth: 5.0,
+      style: ThreeDStyle.standard,
+      angle: pi / 4,
+    );
 
 class LyricViewTile extends StatelessWidget {
   const LyricViewTile(
@@ -74,7 +84,7 @@ class _SyncLineContent extends StatelessWidget {
         return const SizedBox.shrink();
       }
 
-      final List<Text> contents = [
+      final List<Widget> contents = [
         buildPrimaryText(syncLine.content, scheme, alignment, lyricFontSize),
       ];
       if (syncLine.translation != null) {
@@ -136,9 +146,9 @@ class _SyncLineContent extends StatelessWidget {
                           stops: [0, progress, progress, 1],
                         ).createShader(bounds);
                       },
-                      child: Text(
+                      child: _styled3DText(
                         syncLine.words[i].content,
-                        style: TextStyle(
+                        TextStyle(
                           color: scheme.primary,
                           fontSize: lyricFontSize,
                           fontWeight: FontWeight.bold,
@@ -174,20 +184,15 @@ class _SyncLineContent extends StatelessWidget {
     );
   }
 
-  Text buildPrimaryText(
+  Widget buildPrimaryText(
     String text,
     ColorScheme scheme,
     LyricTextAlign align,
     double fontSize,
   ) {
-    return Text(
+    return _styled3DText(
       text,
-      textAlign: switch (align) {
-        LyricTextAlign.left => TextAlign.left,
-        LyricTextAlign.center => TextAlign.center,
-        LyricTextAlign.right => TextAlign.right,
-      },
-      style: TextStyle(
+      TextStyle(
         color: scheme.onSecondaryContainer,
         fontSize: fontSize,
         fontWeight: FontWeight.bold,
@@ -195,20 +200,15 @@ class _SyncLineContent extends StatelessWidget {
     );
   }
 
-  Text buildSecondaryText(
+  Widget buildSecondaryText(
     String text,
     ColorScheme scheme,
     LyricTextAlign align,
     double fontSize,
   ) {
-    return Text(
+    return _styled3DText(
       text,
-      textAlign: switch (align) {
-        LyricTextAlign.left => TextAlign.left,
-        LyricTextAlign.center => TextAlign.center,
-        LyricTextAlign.right => TextAlign.right,
-      },
-      style: TextStyle(color: scheme.onSecondaryContainer, fontSize: fontSize),
+      TextStyle(color: scheme.onSecondaryContainer, fontSize: fontSize),
     );
   }
 }
@@ -237,7 +237,7 @@ class _LrcLineContent extends StatelessWidget {
     final alignment = lyricViewController.lyricTextAlign;
 
     final splited = lrcLine.content.split("┃");
-    final List<Text> contents = [
+    final List<Widget> contents = [
       buildPrimaryText(splited.first, scheme, alignment, lyricFontSize),
     ];
     for (var i = 1; i < splited.length; i++) {
@@ -262,20 +262,15 @@ class _LrcLineContent extends StatelessWidget {
     );
   }
 
-  Text buildPrimaryText(
+  Widget buildPrimaryText(
     String text,
     ColorScheme scheme,
     LyricTextAlign align,
     double fontSize,
   ) {
-    return Text(
+    return _styled3DText(
       text,
-      textAlign: switch (align) {
-        LyricTextAlign.left => TextAlign.left,
-        LyricTextAlign.center => TextAlign.center,
-        LyricTextAlign.right => TextAlign.right,
-      },
-      style: TextStyle(
+      TextStyle(
         color: scheme.onSecondaryContainer,
         fontSize: fontSize,
         fontWeight: FontWeight.bold,
@@ -283,20 +278,15 @@ class _LrcLineContent extends StatelessWidget {
     );
   }
 
-  Text buildSecondaryText(
+  Widget buildSecondaryText(
     String text,
     ColorScheme scheme,
     LyricTextAlign align,
     double fontSize,
   ) {
-    return Text(
+    return _styled3DText(
       text,
-      textAlign: switch (align) {
-        LyricTextAlign.left => TextAlign.left,
-        LyricTextAlign.center => TextAlign.center,
-        LyricTextAlign.right => TextAlign.right,
-      },
-      style: TextStyle(color: scheme.onSecondaryContainer, fontSize: fontSize),
+      TextStyle(color: scheme.onSecondaryContainer, fontSize: fontSize),
     );
   }
 }
